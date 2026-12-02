@@ -6,7 +6,7 @@
     }
 }
 
-परिभाषा stem = scale(0.13, 1) * penColor(noColor) * fillColor(black) -> S
+परिभाषा तना = scale(0.13, 1) * penColor(noColor) * fillColor(काला) -> S
 
 पोंछो()
 पृष्ठभूमि(Color(255, 170, 29))
@@ -14,9 +14,9 @@
 
 परिभाषा चित्र(n: पूर्णांक): Picture = {
     यदि (n == 1)
-        stem
+        तना
     अन्यथा
-        GPics(stem,
+        GPics(तना,
               trans(0, size-5) * brit(0.05) -> GPics(
                 rot(25) * scale(0.72) -> चित्र(n-1),
                 rot(-50) * scale(0.55) -> चित्र(n-1)

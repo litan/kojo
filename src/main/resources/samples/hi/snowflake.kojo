@@ -1,4 +1,4 @@
-परिभाषा triLine(n: Double, iter: Int) {
+परिभाषा triLine(n: दशमलव_संख्या, iter: पूर्णांक) {
     यदि (iter == 1) {
         आगे(n)
     }
@@ -13,7 +13,7 @@
     }
 }
 
-परिभाषा kochFlake(n: Int, iter: Int) {
+परिभाषा kochFlake(n: पूर्णांक, iter: पूर्णांक) {
     दाएँ(30)
     दोहराओ(3) {
         triLine(n, iter)

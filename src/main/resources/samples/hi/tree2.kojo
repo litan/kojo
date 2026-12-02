@@ -1,6 +1,6 @@
 cleari()
 
-परिभाषा एक_शाखा = penColor(black) -> Picture.fromVertexShape { s =>
+परिभाषा एक_शाखा = penColor(काला) -> Picture.fromVertexShape { s =>
     import s._
     beginShape()
     vertex(0, 0)
