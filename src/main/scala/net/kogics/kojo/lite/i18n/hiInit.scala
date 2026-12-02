@@ -19,6 +19,8 @@
 
 package net.kogics.kojo.lite.i18n
 
+import net.kogics.kojo.core
+import net.kogics.kojo.core.{Fast, Medium, Slow, Speed, SuperFast}
 import net.kogics.kojo.lite.CoreBuiltins
 import net.kogics.kojo.lite.Builtins
 import net.kogics.kojo.xscala.RepeatCommands
@@ -67,6 +69,14 @@ object HindiAPI {
     def कलम_का_रंग(रंग: java.awt.Color) = englishTurtle.setPenColor(रंग)
     def भरने_का_रंग(रंग: java.awt.Color) = englishTurtle.setFillColor(रंग)
     def कलम_की_मोटाई(n: Double) = englishTurtle.setPenThickness(n)
+    def गति(गति: Speed) = englishTurtle.setSpeed(गति: Speed)
+
+    val धीमी = core.Slow
+    val मध्यम = core.Medium
+    val तीव्र = core.Fast
+    val अति_तीव्र = core.SuperFast
+
+
 //    def saveStyle() = englishTurtle.saveStyle()
 //    def restoreStyle() = englishTurtle.restoreStyle()
 //    def savePosHe() = englishTurtle.savePosHe()
@@ -88,16 +98,17 @@ object HindiAPI {
   object कछुआ extends कछुआ0(builtins.TSCanvas.turtle0)
   def पोंछो() = builtins.TSCanvas.clear()
   def clearOutput() = builtins.clearOutput()
-  lazy val blue = builtins.blue
-  lazy val red = builtins.red
-  lazy val yellow = builtins.yellow
-  lazy val green = builtins.green
-  lazy val purple = builtins.purple
-  lazy val pink = builtins.pink
-  lazy val brown = builtins.brown
-  lazy val black = builtins.black
-  lazy val white = builtins.white
-  lazy val noColor = builtins.noColor
+  lazy val नीला = builtins.blue
+  lazy val लाल = builtins.red
+  lazy val पीला = builtins.yellow
+  lazy val स्लेटी = builtins.gray
+  lazy val हरा = builtins.green
+  lazy val बैंगनी = builtins.purple
+  lazy val गुलाबी = builtins.pink
+  lazy val भूरा = builtins.brown
+  lazy val काला = builtins.black
+  lazy val सफ़ेद = builtins.white
+  lazy val कोई_रंग_नहीं = builtins.noColor
   def पृष्ठभूमि(c: Color) = builtins.setBackground(c)
   def setBackgroundV(c1: Color, c2: Color) = builtins.TSCanvas.setBackgroundV(c1, c2)
 
