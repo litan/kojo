@@ -1,8 +1,6 @@
-// योगदान: Anay Kamat
-
 cleari()
 
-परिभाषा singleBranch = penColor(black) -> Picture.fromVertexShape { s =>
+परिभाषा एक_शाखा = penColor(black) -> Picture.fromVertexShape { s =>
     import s._
     beginShape()
     vertex(0, 0)
@@ -10,20 +8,20 @@ cleari()
     endShape()
 }
 
-परिभाषा branches(penThickness: Double, step: Int): Picture =
+परिभाषा शाखा (penThickness: दशमलव_संख्या, step: पूर्णांक): Picture =
     यदि (step == 0) {
-        penWidth(penThickness) -> singleBranch
+        penWidth(penThickness) -> एक_शाखा
     }
     अन्यथा {
         picStack(
-            penWidth(penThickness) -> singleBranch,
-            trans(0, 100) * scale(0.5) -> branches(penThickness * 2, step - 1),
-            trans(0, 50) * rot(30) * scale(0.5) -> branches(penThickness * 2, step - 1),
-            trans(0, 50) * rot(-30) * scale(0.5) -> branches(penThickness * 2, step - 1)
+            penWidth(penThickness) -> एक_शाखा,
+            trans(0, 100) * scale(0.5) -> शाखा(penThickness * 2, step - 1),
+            trans(0, 50) * rot(30) * scale(0.5) -> शाखा(penThickness * 2, step - 1),
+            trans(0, 50) * rot(-30) * scale(0.5) -> शाखा(penThickness * 2, step - 1)
         )
     }
 
 परिभाषा lightBlue = cm.rgb(172, 212, 250)
 
-पृष्ठभूमि(cm.linearGradient(0, -100, brown, 0, 100, lightBlue))
-drawCentered(branches(1, 8))
+setBackground(cm.linearGradient(0, -100, brown, 0, 100, lightBlue))
+drawCentered(शाखा (1, 8))

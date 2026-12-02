@@ -1,28 +1,28 @@
 cleari()
 मान offWhite = cm.hex(0xF2F5F1)
 पृष्ठभूमि(offWhite)
-setSpeed(superFast)
+गति(अति_तीव्र)
 दाएँ(30)
 कलम_का_रंग(cm.darkBlue.fadeOut(0.4))
 भरने_का_रंग(cm.darkSeaGreen)
 
 मान size = 400
 
-परिभाषा triangle(n: Double) {
+परिभाषा त्रिकोण(n: दशमलव_संख्या) {
     दोहराओ(3) {
         आगे(n)
         दाएँ(120)
     }
 }
 
-परिभाषा sier(n: Double) {
+परिभाषा sier(n: दशमलव_संख्या) {
     savePosHe()
     यदि (n < 10) {
-        triangle(n)
+        त्रिकोण(n)
     }
     अन्यथा {
         कलम_की_मोटाई(25 * n / size)
-        triangle(n)
+        त्रिकोण(n)
         sier(n / 2)
         कूदो(n / 2)
         sier(n / 2)

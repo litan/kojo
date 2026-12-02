@@ -1,0 +1,28 @@
+मान size = 100
+परिभाषा S = Picture {
+    दोहराओ (4) {
+        आगे(size)
+        दाएँ()
+    }
+}
+
+परिभाषा शाखा = scale(0.13, 1) * penColor(noColor) * fillColor(black) -> S
+
+पोंछो()
+पृष्ठभूमि(Color(255, 170, 29))
+छिपो()
+
+परिभाषा drawing(n: पूर्णांक): Picture = {
+    यदि (n == 1)
+        stem
+    अन्यथा
+        GPics(stem,
+              trans(2, size-5) * brit(0.05) -> GPics(
+                rot(25) * scale(0.72) -> drawing(n-1),
+                rot(25) * trans(0, size * 0.72) * rot(-75) * scale(0.55) -> drawing(n-1)
+            )
+        )
+}
+
+मान pic = trans(0, -100) -> drawing(10)
+draw(pic)
