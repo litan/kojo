@@ -6,7 +6,8 @@ package object hi {
   val keywordList: List[String] = List("मान", "चर", "परिभाषा", "यदि", "अन्यथा")
 
   val keywordTemplateMap: Map[String, String] = Map(
-    "यदि" -> "यदि(${स्थिति}) {\n    ${cursor}\n}\nअन्यथा {\n    \n}"
+    "यदि" -> "यदि(${स्थिति}) {\n    ${cursor}\n}\nअन्यथा {\n    \n}",
+    "गति" -> "गति(${cursor})"
   )
   val codeTemplateMap: Map[String, String] = Map(
     "maan" -> "मान ${cursor} = ",
@@ -25,6 +26,7 @@ package object hi {
     "kalam_niche_hai" -> "कलम_नीचे_है${cursor} ",
     "kalam_ka_rang" -> "कलम_का_रंग(${cursor})",
     "kalam_ki_motai" -> "कलम_की_मोटाई(${cursor})",
-    "bharne_ka_rang" -> "भरने_का_रंग(${cursor})"
+    "bharne_ka_rang" -> "भरने_का_रंग(${cursor})",
+    "gati" -> "गति(${cursor})"
   )
 }
