@@ -21,6 +21,7 @@ package net.kogics.kojo.lite.i18n
 
 import net.kogics.kojo.core
 import net.kogics.kojo.core.{Fast, Medium, Slow, Speed, SuperFast}
+import net.kogics.kojo.doodle
 import net.kogics.kojo.lite.CoreBuiltins
 import net.kogics.kojo.lite.Builtins
 import net.kogics.kojo.xscala.RepeatCommands
@@ -109,6 +110,21 @@ object HindiAPI {
   lazy val काला = builtins.black
   lazy val सफ़ेद = builtins.white
   lazy val कोई_रंग_नहीं = builtins.noColor
+
+  val रंगक = new HindiColorMaker(doodle.Color)
+  implicit class HindiColorMaker(cm: doodle.Color.type) {
+    def नीला = cm.blue
+    def लाल = cm.red
+    def पीला = cm.yellow
+    def स्लेटी = cm.gray
+    def हरा = cm.green
+    def बैंगनी = cm.purple
+    def गुलाबी = cm.pink
+    def भूरा = cm.brown
+    def काला = cm.black
+    def सफ़ेद = cm.white
+  }
+
   def पृष्ठभूमि(c: Color) = builtins.setBackground(c)
   def setBackgroundV(c1: Color, c2: Color) = builtins.TSCanvas.setBackgroundV(c1, c2)
 
@@ -235,7 +251,8 @@ object HindiInit {
     "randomDouble" -> "randomDouble(${upperBound})",
     "setCostume" -> "setCostume(${fileName})",
     "setCostumes" -> "setCostumes(${fileName1},${fileName2})",
-    "nextCostume" -> "nextCostume()"
+    "nextCostume" -> "nextCostume()",
+    "गति" -> "गति(${cursor})"
   )
 
   val helpContent = Map(
