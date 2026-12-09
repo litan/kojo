@@ -23,11 +23,11 @@ package object hi {
     "kudo" -> "कूदो(${cursor})",
     "kalam_niche" -> "कलम_नीचे(${cursor})",
     "kalam_upar" -> "कलम_ऊपर(${cursor})",
-    "kalam_niche_hai" -> "कलम_नीचे_है${cursor} ",
+    "kalam_niche_hai" -> "कलम_नीचे_है${cursor}",
     "kalam_ka_rang" -> "कलम_का_रंग(${cursor})",
     "kalam_ki_motai" -> "कलम_की_मोटाई(${cursor})",
     "bharne_ka_rang" -> "भरने_का_रंग(${cursor})",
     "gati" -> "गति(${cursor})",
-    "rangak" -> "रंगक${cursor}."
+    "rangak" -> "रंगक.${cursor}"
   )
 }

@@ -56,6 +56,10 @@ class LanguageEditorDataTest extends FunSuite with Matchers {
       HindiInit.preInit()
       val hindi = LanguageEditorDataRegistry.current
       CodeTemplates("aage") should be("आगे(${cursor})")
+      CodeTemplates.beforeCursor("rangak") should be("रंगक.")
+      CodeTemplates.afterCursor("rangak") should be("")
+      CodeTemplates.beforeCursor("kalam_niche_hai") should be("कलम_नीचे_है")
+      CodeTemplates.afterCursor("kalam_niche_hai") should be("")
       hindi.keywordSet should be(Set("मान", "चर", "परिभाषा", "यदि", "अन्यथा"))
       CodeCompletionUtils.Keywords.take(5) should be(List("मान", "चर", "परिभाषा", "यदि", "अन्यथा"))
       CodeCompletionUtils.Keywords should contain("val")

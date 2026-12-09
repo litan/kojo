@@ -66,7 +66,10 @@ class KojoCompletionProviderTest extends FunSuite with Matchers {
   }
 
   test("RSTA expands base-winning and localized snippets and initially highlights both documents") {
-    val data = LanguageEditorData(List("invented"), snippets = Map("test" -> "wrong", "invented_block" -> "before${cursor}after\n"))
+    val data = LanguageEditorData(
+      List("invented"),
+      snippets = Map("test" -> "wrong", "invented_block" -> "before${cursor}after\n", "trailing_cursor" -> "prefix.${cursor}")
+    )
     LanguageTestSupport.withData(data) {
       SwingUtilities.invokeAndWait(new Runnable {
         def run(): Unit = {
@@ -80,6 +83,11 @@ class KojoCompletionProviderTest extends FunSuite with Matchers {
             manager.getTemplate(editor).invoke(editor)
             editor.getText should include(expected)
           }
+          val trailingEditor = new RSyntaxTextArea("trailing_cursor")
+          trailingEditor.setCaretPosition("trailing_cursor".length)
+          manager.getTemplate(trailingEditor).invoke(trailingEditor)
+          trailingEditor.getText should be("prefix.")
+          trailingEditor.getCaretPosition should be("prefix.".length)
           for (_ <- 1 to 2) {
             val editor = new RSyntaxTextArea
             val lexer = new net.kogics.kojo.lexer.ScalariformTokenMaker

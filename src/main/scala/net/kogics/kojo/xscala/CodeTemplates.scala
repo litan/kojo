@@ -238,5 +238,5 @@ def drawLoop(surface: CanvasDraw) {
   def asString(name: String) =
     xml.Utility.escape(templates(name).replace("${cursor}", "|").replace("$", "")).replace("\n", "<br/>")
   def beforeCursor(name: String) = templates(name).split("""\$\{cursor\}""")(0)
-  def afterCursor(name: String) = templates(name).split("""\$\{cursor\}""")(1)
+  def afterCursor(name: String) = templates(name).split("""\$\{cursor\}""", -1)(1)
 }
