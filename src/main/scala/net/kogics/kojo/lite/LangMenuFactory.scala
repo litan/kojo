@@ -44,7 +44,7 @@ object LangMenuFactory {
   def createLangMenu()(implicit kojoCtx: core.KojoCtx): JMenu =
     createLangMenu(
       runningLanguage = () => LangInit.language,
-      showDialog = (pane, title) => showLanguageChangeDialog(pane, title)
+      showDialog = (pane, title) => AppRestart.showDialog(kojoCtx.frame, pane, title)
     )
 
   private[lite] def createLangMenu(
@@ -75,10 +75,7 @@ object LangMenuFactory {
             JOptionPane.QUESTION_MESSAGE,
             JOptionPane.YES_NO_OPTION
           )
-          val choice = showDialog(pane, title)
-          if (choice == Integer.valueOf(JOptionPane.YES_OPTION)) {
-            kojoCtx.restartApp()
-          }
+          AppRestart.promptRestart(pane, title, showDialog)
         }
         else {
           val pane = languageChangePane(
@@ -112,14 +109,6 @@ object LangMenuFactory {
     )
     supportedLanguages.foreach { lang => langMenu.add(langMenuItem(lang)) }
     langMenu
-  }
-
-  private def showLanguageChangeDialog(pane: JOptionPane, title: String)(implicit kojoCtx: core.KojoCtx): AnyRef = {
-    val dialog = pane.createDialog(kojoCtx.frame, title)
-    pane.selectInitialValue()
-    try dialog.setVisible(true)
-    finally dialog.dispose()
-    pane.getValue
   }
 
   private[lite] def languageChangePane(

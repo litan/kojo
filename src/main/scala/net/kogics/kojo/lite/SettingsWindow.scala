@@ -21,10 +21,12 @@ import java.awt.event.KeyEvent
 import javax.swing.JButton
 import javax.swing.JDialog
 import javax.swing.JFrame
+import javax.swing.JOptionPane
 import javax.swing.JPanel
 import javax.swing.JTabbedPane
 import javax.swing.JTextField
 
+import net.kogics.kojo.core
 import net.kogics.kojo.util.Utils
 import net.kogics.kojo.widget.ColPanel
 import net.kogics.kojo.widget.DropDown
@@ -32,7 +34,62 @@ import net.kogics.kojo.widget.Label
 import net.kogics.kojo.widget.RowPanel
 import net.kogics.kojo.widget.TextField
 
-class SettingsWindow(owner: JFrame) extends JDialog(owner) {
+object SettingsWindow {
+  private[lite] lazy val runningTheme: String =
+    if (Theme.currentTheme.isInstanceOf[DarkTheme]) "dark" else "light"
+
+  private[lite] lazy val runningFontIncrease: String =
+    Utils.appProperty("font.increase").getOrElse("0")
+
+  private[lite] def shouldPromptRestart(
+      initialTheme: String,
+      initialFontIncrease: String,
+      newTheme: String,
+      newFontIncrease: String,
+      runningTheme: String,
+      runningFontIncrease: String
+  ): Boolean = {
+    val systemSettingChanged = newTheme != initialTheme || newFontIncrease != initialFontIncrease
+    val differsFromRunning = newTheme != runningTheme || newFontIncrease != runningFontIncrease
+    systemSettingChanged && differsFromRunning
+  }
+
+  private[lite] def maybePromptRestart(
+      initialTheme: String,
+      initialFontIncrease: String,
+      newTheme: String,
+      newFontIncrease: String,
+      runningTheme: String = runningTheme,
+      runningFontIncrease: String = runningFontIncrease,
+      showDialog: (JOptionPane, String) => AnyRef = null
+  )(implicit kojoCtx: core.KojoCtx): Unit = {
+    if (
+      kojoCtx.restartSupported &&
+      shouldPromptRestart(
+        initialTheme,
+        initialFontIncrease,
+        newTheme,
+        newFontIncrease,
+        runningTheme,
+        runningFontIncrease
+      )
+    ) {
+      val pane = new JOptionPane(
+        Utils.loadString("S_SettingsChangedRestart"),
+        JOptionPane.QUESTION_MESSAGE,
+        JOptionPane.YES_NO_OPTION
+      )
+      val show =
+        if (showDialog != null) showDialog
+        else (p: JOptionPane, t: String) => AppRestart.showDialog(kojoCtx.frame, p, t)
+      AppRestart.promptRestart(pane, Utils.loadString("S_Settings"), show)
+    }
+  }
+}
+
+class SettingsWindow(owner: JFrame)(implicit kojoCtx: core.KojoCtx = Utils.kojoCtx) extends JDialog(owner) {
+  private val runningTheme = SettingsWindow.runningTheme
+  private val runningFontIncrease = SettingsWindow.runningFontIncrease
 
   val theme = Utils.appProperty("theme").getOrElse("light")
   val fontIncrease = Utils.appProperty("font.increase").getOrElse("0")
@@ -216,12 +273,22 @@ class SettingsWindow(owner: JFrame) extends JDialog(owner) {
       )
       Utils.updateAppProperties(m)
       setVisible(false)
+      dispose()
+      SettingsWindow.maybePromptRestart(
+        theme,
+        fontIncrease,
+        newTheme,
+        newFontIncrease,
+        runningTheme,
+        runningFontIncrease
+      )
     }
   })
   val cancel = new JButton(Utils.loadString("S_Cancel"))
   cancel.addActionListener(new ActionListener {
     def actionPerformed(ev: ActionEvent): Unit = {
       setVisible(false)
+      dispose()
     }
   })
   okCancel.add(ok)

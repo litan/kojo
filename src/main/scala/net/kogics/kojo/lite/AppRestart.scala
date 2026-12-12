@@ -14,7 +14,12 @@
  */
 package net.kogics.kojo.lite
 
-/** Launcher/app restart contract. Keep lightweight; used by both DesktopMain and Main. */
+import java.awt.Component
+import javax.swing.JOptionPane
+
+import net.kogics.kojo.core
+
+/** Launcher/app restart contract and prompt helpers. Keep lightweight; used by both DesktopMain and Main. */
 object AppRestart {
   val ExitCode = 75
   val SupportedProp = "kojo.restart.supported"
@@ -25,4 +30,25 @@ object AppRestart {
 
   def isSupported(subKojo: Boolean): Boolean =
     !subKojo && java.lang.Boolean.getBoolean(SupportedProp)
+
+  def showDialog(parent: Component, pane: JOptionPane, title: String): AnyRef = {
+    val dialog = pane.createDialog(parent, title)
+    pane.selectInitialValue()
+    try dialog.setVisible(true)
+    finally dialog.dispose()
+    pane.getValue
+  }
+
+  def promptRestart(
+      pane: JOptionPane,
+      title: String,
+      show: (JOptionPane, String) => AnyRef
+  )(implicit kojoCtx: core.KojoCtx): Unit = {
+    if (kojoCtx.restartSupported) {
+      val choice = show(pane, title)
+      if (choice == Integer.valueOf(JOptionPane.YES_OPTION)) {
+        kojoCtx.restartApp()
+      }
+    }
+  }
 }
