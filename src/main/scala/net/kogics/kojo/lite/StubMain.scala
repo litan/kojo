@@ -25,6 +25,7 @@ import net.kogics.kojo.util.Utils
 trait StubMain {
   import language.postfixOps
   def classpath: String
+  def restartSupported: Boolean = false
   def firstInstance: Boolean
   def firstMain(args: Array[String]): Unit
   def firstMainDone(): Unit
@@ -54,7 +55,7 @@ trait StubMain {
         log(s"[INFO] Running first Kojo instance with args: ${args.mkString("[", ", ", "]")}")
         firstMain(args)
         try {
-          realMain(args)
+          runWithRestart(args)(realMain)
         }
         finally {
           firstMainDone()
@@ -68,7 +69,18 @@ trait StubMain {
     done()
   }
 
-  def realMain(kojoArgs: Array[String]): Unit = {
+  private[lite] def runWithRestart(initialArgs: Array[String])(launch: Array[String] => Int): Unit = {
+    var currentArgs = initialArgs
+    var exitCode = launch(currentArgs)
+    while (restartSupported && exitCode == AppRestart.ExitCode) {
+      log("[INFO] Restarting Kojo...")
+      Utils.reloadAppProperties()
+      currentArgs = Array.empty
+      exitCode = launch(currentArgs)
+    }
+  }
+
+  def realMain(kojoArgs: Array[String]): Int = {
     val javaHome = System.getProperty("java.home")
     log("[INFO] Java Home: " + javaHome)
     val javaExec = {
@@ -180,7 +192,7 @@ trait StubMain {
         "-cp",
         classpath,
         s"-Djava.library.path=$libPath"
-      ) ++ cmdArgs.split(' ')
+      ) ++ AppRestart.jvmArgs(restartSupported) ++ cmdArgs.split(' ')
 
     log(s"Java VM args: $cmdArgs")
     Process(command, None, extraEnv: _*) !

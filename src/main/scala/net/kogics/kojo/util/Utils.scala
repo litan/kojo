@@ -1043,22 +1043,31 @@ object Utils {
 
   val propsFile = new File(Utils.userDir + File.separatorChar + ".kojo/lite/kojo.properties")
   if (propsFile.exists()) {
-    val is = new FileInputStream(propsFile)
-    try {
-      kojoProps.load(is)
-    }
-    catch {
-      case t: Throwable =>
-    }
-    finally {
-      is.close()
-    }
+    reloadAppProperties()
   }
   else {
     locateLogDir()
     propsFile.createNewFile()
     import RichFile._
     propsFile.write(defProps)
+  }
+
+  def reloadAppProperties(): Unit = {
+    if (propsFile.exists()) {
+      val fresh = new Properties
+      val is = new FileInputStream(propsFile)
+      try {
+        fresh.load(is)
+        kojoProps.clear()
+        kojoProps.putAll(fresh)
+      }
+      catch {
+        case t: Throwable =>
+      }
+      finally {
+        is.close()
+      }
+    }
   }
 
   def appProperty(key: String) = {

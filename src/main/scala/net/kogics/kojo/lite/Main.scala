@@ -196,11 +196,15 @@ object Main extends AppMenu with ScriptLoader { main =>
   def scriptEditorHolder = kojoCtx.topcs.seh
   def outputPaneHolder = kojoCtx.topcs.owh
 
-  def appExit(): Unit = {
+  def appExit(): Unit = appExit(0)
+
+  def appRestart(): Unit = appExit(AppRestart.ExitCode)
+
+  private def appExit(exitCode: Int): Unit = {
     try {
       scriptEditorHolder.se.closing()
       frame.dispose()
-      System.exit(0)
+      System.exit(exitCode)
     }
     catch {
       case rte: RuntimeException =>

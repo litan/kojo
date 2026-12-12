@@ -32,7 +32,12 @@ object ScalaToolchain {
 
   def userLanguage: String = {
     val default = System.getProperty("user.language", "en")
-    try Preferences.userRoot().node(prefsNodeName).get("user.language", default)
+    try {
+      val node = Preferences.userRoot().node(prefsNodeName)
+      try node.sync()
+      catch { case NonFatal(_) => }
+      node.get("user.language", default)
+    }
     catch { case NonFatal(_) => default }
   }
 

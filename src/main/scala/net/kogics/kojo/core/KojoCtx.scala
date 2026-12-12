@@ -114,4 +114,6 @@ trait KojoCtx {
   def getEditorText: String
   def clearOutputError(): Unit
   def insertOutputError(text: String): Unit
+  def restartSupported: Boolean
+  def restartApp(): Unit
 }

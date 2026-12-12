@@ -115,4 +115,6 @@ class NoOpKojoCtx extends core.KojoCtx {
   def getEditorText: String = ""
   def clearOutputError(): Unit = {}
   def insertOutputError(text: String): Unit = {}
+  def restartSupported: Boolean = false
+  def restartApp(): Unit = {}
 }

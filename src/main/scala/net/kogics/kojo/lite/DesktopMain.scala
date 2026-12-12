@@ -17,7 +17,9 @@ package net.kogics.kojo.lite
 import java.io.File
 
 object DesktopMain extends StubMain with RmiMultiInstance {
-  lazy val classpath = {
+  override def restartSupported: Boolean = true
+
+  def classpath = {
     val cp = System.getProperty("java.class.path").split(File.pathSeparatorChar).toList
     createCp(ScalaToolchain.select(cp))
   }
