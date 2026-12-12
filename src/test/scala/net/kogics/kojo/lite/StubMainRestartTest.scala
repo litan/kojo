@@ -122,6 +122,18 @@ class StubMainRestartTest extends FunSuite with Matchers {
       }
     }
   }
+
+  test("Utils.updateAppProperties preserves properties updated by another process") {
+    withTempDir { homeDir =>
+      val (seedCode, seedOut) = LanguageReloadTestHelper.runSubprocess(homeDir, "seed-props", "en", "light")
+      withClue(s"Seed output:\n$seedOut\n") { seedCode should be(0) }
+      val (exitCode, output) = LanguageReloadTestHelper.runSubprocess(homeDir, "stale-writer", homeDir.getPath)
+      withClue(s"Stale writer output:\n$output\n") {
+        exitCode should be(0)
+        output.linesIterator.toList should contain("RESULT=hi,dark")
+      }
+    }
+  }
 }
 
 object LanguageReloadTestHelper {
@@ -153,6 +165,9 @@ object LanguageReloadTestHelper {
   def main(args: Array[String]): Unit = args.toList match {
     case "write-prop" :: lang :: Nil =>
       Utils.updateAppProperties(Map("user.language" -> lang))
+
+    case "seed-props" :: lang :: theme :: Nil =>
+      Utils.updateAppProperties(Map("user.language" -> lang, "theme" -> theme))
 
     case "seed-legacy-pref" :: lang :: Nil =>
       val prefs = Preferences.userRoot().node(ScalaToolchain.prefsNodeName)
@@ -193,6 +208,20 @@ object LanguageReloadTestHelper {
       Utils.reloadAppProperties()
       val afterEn = ScalaToolchain.selectedCode
       println(s"RESULT=$fromLegacy,$afterHi,$afterEn")
+
+    case "stale-writer" :: homePath :: Nil =>
+      val homeDir = new File(homePath)
+      // Simulate a scratchpad already running with cached user.language=en, theme=light
+      require(Utils.appProperty("user.language").contains("en"))
+      require(Utils.appProperty("theme").contains("light"))
+      // Main window switches language to Hindi in another JVM
+      writePropInChild(homeDir, "hi")
+      // Scratchpad updates theme without clobbering the main window's user.language=hi
+      Utils.updateAppProperties(Map("theme" -> "dark"))
+      Utils.reloadAppProperties()
+      val lang = ScalaToolchain.selectedCode
+      val theme = Utils.appProperty("theme").getOrElse("")
+      println(s"RESULT=$lang,$theme")
 
     case other =>
       throw new IllegalArgumentException(s"Unexpected args: $other")
