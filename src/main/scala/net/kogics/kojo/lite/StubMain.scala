@@ -75,6 +75,7 @@ trait StubMain {
     while (restartSupported && exitCode == AppRestart.ExitCode) {
       log("[INFO] Restarting Kojo...")
       Utils.reloadAppProperties()
+      ScalaToolchain.syncPreferences()
       currentArgs = Array.empty
       exitCode = launch(currentArgs)
     }

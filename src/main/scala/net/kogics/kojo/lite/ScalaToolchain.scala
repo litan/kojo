@@ -32,13 +32,13 @@ object ScalaToolchain {
 
   def userLanguage: String = {
     val default = System.getProperty("user.language", "en")
-    try {
-      val node = Preferences.userRoot().node(prefsNodeName)
-      try node.sync()
-      catch { case NonFatal(_) => }
-      node.get("user.language", default)
-    }
+    try Preferences.userRoot().node(prefsNodeName).get("user.language", default)
     catch { case NonFatal(_) => default }
+  }
+
+  def syncPreferences(): Unit = {
+    try Preferences.userRoot().node(prefsNodeName).sync()
+    catch { case NonFatal(_) => }
   }
 
   private def parseOverride(value: String, source: String): Option[String] = value match {
