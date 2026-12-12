@@ -7,13 +7,23 @@ import javax.swing.JMenu
 import javax.swing.UIManager
 
 import net.kogics.kojo.lite.CoreBuiltins
+import net.kogics.kojo.util.Utils
 
 object LangInit {
   // Captured after locale setup in init; changing the preference requires a restart.
   lazy val language: String = System.getProperty("user.language", "en")
 
-  def init(prefs: Preferences) = {
-    val userLanguage = prefs.get("user.language", System.getProperty("user.language"))
+  def init(prefs: Preferences): String =
+    init(Utils.appProperty("user.language"), prefs)
+
+  def init(appLanguage: Option[String], prefs: Preferences): String = {
+    val defaultLanguage = System.getProperty("user.language")
+    val userLanguage =
+      appLanguage
+        .map(_.trim)
+        .filter(_.nonEmpty)
+        .orElse(Option(prefs.get("user.language", null)).map(_.trim).filter(_.nonEmpty))
+        .getOrElse(defaultLanguage)
     if (userLanguage != null && userLanguage.trim != "") {
       val oldLocale = java.util.Locale.getDefault
       java.util.Locale.setDefault(new java.util.Locale(userLanguage, oldLocale.getCountry, oldLocale.getVariant))

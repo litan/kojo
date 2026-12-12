@@ -342,9 +342,7 @@ class KojoCtx(val subKojo: Boolean) extends core.KojoCtx {
   def userLanguage: String = _userLanguage
   def userLanguage_=(lang: String): Unit = {
     _userLanguage = lang
-    prefs.put("user.language", _userLanguage)
-    try prefs.flush()
-    catch { case _: Throwable => }
+    Utils.updateAppProperties(Map("user.language" -> _userLanguage))
   }
 
   override def restartSupported: Boolean =

@@ -32,14 +32,20 @@ object ScalaToolchain {
 
   def userLanguage: String = {
     val default = System.getProperty("user.language", "en")
-    try Preferences.userRoot().node(prefsNodeName).get("user.language", default)
-    catch { case NonFatal(_) => default }
+    Utils.appProperty("user.language")
+      .map(_.trim)
+      .filter(_.nonEmpty)
+      .orElse(legacyPrefLanguage)
+      .getOrElse(default)
   }
 
-  def syncPreferences(): Unit = {
-    try Preferences.userRoot().node(prefsNodeName).sync()
-    catch { case NonFatal(_) => }
-  }
+  private def legacyPrefLanguage: Option[String] =
+    try {
+      val root = Preferences.userRoot()
+      if (!root.nodeExists(prefsNodeName)) None
+      else Option(root.node(prefsNodeName).get("user.language", null)).map(_.trim).filter(_.nonEmpty)
+    }
+    catch { case NonFatal(_) => None }
 
   private def parseOverride(value: String, source: String): Option[String] = value match {
     case "en"                          => Some("en")

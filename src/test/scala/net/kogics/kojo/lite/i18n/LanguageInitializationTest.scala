@@ -58,9 +58,12 @@ class LanguageInitializationTest extends FunSuite with Matchers {
           val cls = loader.loadClass(name + "$")
           (cls, cls.getField("MODULE$").get(null))
         }
+        val optionClass = loader.loadClass("scala.Option")
+        val (_, optionModule) = module("scala.Option")
+        val appLang = optionModule.getClass.getMethod("apply", classOf[Object]).invoke(optionModule, code)
         val (initClass, init) = module("net.kogics.kojo.lite.i18n.LangInit")
-        val prefs = preferences(code)
-        initClass.getMethod("init", classOf[Preferences]).invoke(init, prefs) should be(code)
+        val prefs = preferences("en")
+        initClass.getMethod("init", optionClass, classOf[Preferences]).invoke(init, appLang, prefs) should be(code)
         val (registryClass, registry) = module("net.kogics.kojo.lite.i18n.LanguageEditorDataRegistry")
         def isKeyword = {
           val data = registryClass.getMethod("current").invoke(registry)
@@ -110,6 +113,25 @@ class LanguageInitializationTest extends FunSuite with Matchers {
         Locale.setDefault(oldLocale)
         loader.close()
       }
+    }
+  }
+
+  test("LangInit falls back to legacy preferences when kojo.properties has no user.language") {
+    val urls = System.getProperty("java.class.path").split(File.pathSeparator).map(p => new File(p).toURI.toURL)
+    val loader = new URLClassLoader(urls, null)
+    val oldLocale = Locale.getDefault
+    try withProperty("user.language", "en") {
+      val optionClass = loader.loadClass("scala.Option")
+      val none = loader.loadClass("scala.None$").getField("MODULE$").get(null)
+      val initClass = loader.loadClass("net.kogics.kojo.lite.i18n.LangInit$")
+      val init = initClass.getField("MODULE$").get(null)
+      val prefs = preferences("hi")
+      initClass.getMethod("init", optionClass, classOf[Preferences]).invoke(init, none, prefs) should be("hi")
+      initClass.getMethod("language").invoke(init) should be("hi")
+    }
+    finally {
+      Locale.setDefault(oldLocale)
+      loader.close()
     }
   }
 }

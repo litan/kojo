@@ -1,7 +1,12 @@
 package net.kogics.kojo.lite
 
 import java.io.File
+import java.nio.charset.StandardCharsets
+import java.util.prefs.Preferences
 
+import scala.io.Source
+
+import net.kogics.kojo.util.Utils
 import org.junit.runner.RunWith
 import org.scalatest.FunSuite
 import org.scalatest.Matchers
@@ -85,5 +90,111 @@ class StubMainRestartTest extends FunSuite with Matchers {
         }
       }
     }
+  }
+
+  test("ScalaToolchain picks up cross-process kojo.properties language changes across restarts") {
+    withTempDir { homeDir =>
+      val (exitCode, output) = LanguageReloadTestHelper.runSubprocess(homeDir, "props-launcher", homeDir.getPath)
+      withClue(s"Subprocess output:\n$output\n") {
+        exitCode should be(0)
+        output.linesIterator.toList should contain("RESULT=en,hi,en,hi")
+      }
+    }
+  }
+
+  test("ScalaToolchain handles fresh install and falls back to legacy Preferences until kojo.properties overrides user.language") {
+    // -Djava.util.prefs.userRoot only isolates Unix FileSystemPreferences; avoid mutating real prefs on Win/Mac.
+    assume(Preferences.userRoot().getClass.getName == "java.util.prefs.FileSystemPreferences")
+    withTempDir { freshHome =>
+      val (exitCode, output) = LanguageReloadTestHelper.runSubprocess(freshHome, "fresh-launcher", freshHome.getPath)
+      withClue(s"Fresh output:\n$output\n") {
+        exitCode should be(0)
+        output.linesIterator.toList should contain("RESULT=en,hi")
+      }
+    }
+    withTempDir { legacyHome =>
+      val (seedCode, seedOut) = LanguageReloadTestHelper.runSubprocess(legacyHome, "seed-legacy-pref", "tr")
+      withClue(s"Seed output:\n$seedOut\n") { seedCode should be(0) }
+      val (exitCode, output) = LanguageReloadTestHelper.runSubprocess(legacyHome, "legacy-launcher", legacyHome.getPath)
+      withClue(s"Legacy output:\n$output\n") {
+        exitCode should be(0)
+        output.linesIterator.toList should contain("RESULT=tr,hi,en")
+      }
+    }
+  }
+}
+
+object LanguageReloadTestHelper {
+  private[lite] def runSubprocess(homeDir: File, args: String*): (Int, String) = {
+    val javaExec = new File(System.getProperty("java.home"), "bin/java").getPath
+    val cp = System.getProperty("java.class.path")
+    val cmd = Seq(
+      javaExec,
+      "-cp",
+      cp,
+      s"-Duser.home=${homeDir.getPath}",
+      s"-Djava.util.prefs.userRoot=${homeDir.getPath}",
+      "-Duser.language=en",
+      getClass.getName.stripSuffix("$")
+    ) ++ args
+    val pb = new ProcessBuilder(cmd: _*)
+    pb.redirectErrorStream(true)
+    val proc = pb.start()
+    val out = Source.fromInputStream(proc.getInputStream, StandardCharsets.UTF_8.name())
+    val text = try out.mkString finally out.close()
+    (proc.waitFor(), text)
+  }
+
+  private def writePropInChild(homeDir: File, lang: String): Unit = {
+    val (code, out) = runSubprocess(homeDir, "write-prop", lang)
+    require(code == 0, s"write-prop($lang) failed with $code:\n$out")
+  }
+
+  def main(args: Array[String]): Unit = args.toList match {
+    case "write-prop" :: lang :: Nil =>
+      Utils.updateAppProperties(Map("user.language" -> lang))
+
+    case "seed-legacy-pref" :: lang :: Nil =>
+      val prefs = Preferences.userRoot().node(ScalaToolchain.prefsNodeName)
+      prefs.put("user.language", lang)
+      prefs.flush()
+
+    case "props-launcher" :: homePath :: Nil =>
+      val homeDir = new File(homePath)
+      writePropInChild(homeDir, "en")
+      Utils.reloadAppProperties()
+      val initial = ScalaToolchain.selectedCode
+      writePropInChild(homeDir, "hi")
+      Utils.reloadAppProperties()
+      val afterHi = ScalaToolchain.selectedCode
+      writePropInChild(homeDir, "en")
+      Utils.reloadAppProperties()
+      val afterEn = ScalaToolchain.selectedCode
+      writePropInChild(homeDir, "hi")
+      Utils.reloadAppProperties()
+      val afterHiAgain = ScalaToolchain.selectedCode
+      println(s"RESULT=$initial,$afterHi,$afterEn,$afterHiAgain")
+
+    case "fresh-launcher" :: homePath :: Nil =>
+      val homeDir = new File(homePath)
+      val initial = ScalaToolchain.selectedCode
+      writePropInChild(homeDir, "hi")
+      Utils.reloadAppProperties()
+      val afterHi = ScalaToolchain.selectedCode
+      println(s"RESULT=$initial,$afterHi")
+
+    case "legacy-launcher" :: homePath :: Nil =>
+      val homeDir = new File(homePath)
+      val fromLegacy = ScalaToolchain.selectedCode
+      writePropInChild(homeDir, "hi")
+      Utils.reloadAppProperties()
+      val afterHi = ScalaToolchain.selectedCode
+      writePropInChild(homeDir, "en")
+      Utils.reloadAppProperties()
+      val afterEn = ScalaToolchain.selectedCode
+      println(s"RESULT=$fromLegacy,$afterHi,$afterEn")
+
+    case other =>
+      throw new IllegalArgumentException(s"Unexpected args: $other")
   }
 }
