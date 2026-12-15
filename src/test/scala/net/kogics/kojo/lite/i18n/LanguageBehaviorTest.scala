@@ -24,6 +24,7 @@ class LanguageBehaviorTest extends FunSuite with Matchers with BeforeAndAfter {
       behavior.splashMessageFontSizeDelta should be(0)
       behavior.editorBottomPadding should be(0)
       behavior.editorTopPadding should be(0)
+      behavior.fontWithFallback(font) should be theSameInstanceAs font
       behavior.editorFont(font, size) should be(expectedFont.deriveFont(size))
     }
   }

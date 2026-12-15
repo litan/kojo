@@ -19,6 +19,7 @@ import javax.swing.event.HyperlinkEvent
 import javax.swing.event.HyperlinkListener
 import javax.swing.event.PopupMenuEvent
 import javax.swing.event.PopupMenuListener
+import javax.swing.text.html.HTMLDocument
 import javax.swing.text.DefaultEditorKit
 import javax.swing.text.StyleConstants
 import javax.swing.text.StyleContext
@@ -271,6 +272,22 @@ class OutputPane(
     }
   }
 
+  private def effectiveHtmlFont(selector: String, defaultFamily: String): Font = {
+    if (selector == "body" &&
+        java.lang.Boolean.TRUE == errorWindow.getClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES)) {
+      Option(errorWindow.getFont).getOrElse(new Font(defaultFamily, Font.PLAIN, 12))
+    }
+    else {
+      errorWindow.getDocument match {
+        case htmlDoc: HTMLDocument =>
+          val sheet = htmlDoc.getStyleSheet
+          Option(sheet.getRule(selector)).map(sheet.getFont).getOrElse(new Font(defaultFamily, Font.PLAIN, 12))
+        case _ =>
+          Option(errorWindow.getFont).getOrElse(new Font(defaultFamily, Font.PLAIN, 12))
+      }
+    }
+  }
+
   def appendError(s: String, offset: Option[Int] = None): Unit = {
     errText += s
     if (offset.isDefined) {
@@ -294,14 +311,22 @@ class OutputPane(
 
     val fontSize = "large"
     val bg = Theme.currentTheme.errorPaneBg
+    val baseBodyFont = effectiveHtmlFont("body", Font.SERIF)
+    val bodyFont = languageBehavior.fontWithFallback(baseBodyFont)
+    val basePreFont = effectiveHtmlFont("pre", Font.MONOSPACED)
+    val preFont = languageBehavior.fontWithFallback(basePreFont)
+    val bodyFontCss =
+      if (bodyFont.getFamily == baseBodyFont.getFamily) "" else s"font-family:'${bodyFont.getFamily}';"
+    val preStyle =
+      if (preFont.getFamily == basePreFont.getFamily) null else s"font-family:'${preFont.getFamily}';"
     val errMsg =
-      <body style={s"font-size:$fontSize;background-color:$bg"}>
+      <body style={s"${bodyFontCss}font-size:$fontSize;background-color:$bg"}>
         <div style="margin:5px;">
           <strong>{Utils.loadString("S_OutputScriptProblem")}</strong>
         </div>
         {errorLocation}
         <div style={s"color:${Theme.currentTheme.errorPaneFg};margin:5px;"}>
-          <pre>{errText}</pre>
+          <pre style={preStyle}>{errText}</pre>
         </div>
         {if (errCount > 2) errorLocation}
       </body>
@@ -415,7 +440,7 @@ class OutputPane(
 
   def setOutputFontSize(size: Int) = Utils.runInSwingThread {
     fontSize = size
-    outputWindow.setFont(new Font(Font.MONOSPACED, Font.PLAIN, size))
+    outputWindow.setFont(languageBehavior.fontWithFallback(new Font(Font.MONOSPACED, Font.PLAIN, size)))
   }
 
   def increaseOutputFontSize(): Unit = {

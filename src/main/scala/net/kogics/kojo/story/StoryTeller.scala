@@ -37,11 +37,15 @@ import javax.swing.JPanel
 import javax.swing.JScrollPane
 import javax.swing.JTextField
 
+import net.kogics.kojo.lite.i18n.LanguageBehavior
 import net.kogics.kojo.lite.Theme
 import net.kogics.kojo.util.Read
 import util.Utils
 
-class StoryTeller(val kojoCtx: core.KojoCtx) extends JPanel with music.Mp3Player {
+class StoryTeller(
+    val kojoCtx: core.KojoCtx,
+    languageBehavior: LanguageBehavior = LanguageBehavior.current
+) extends JPanel with music.Mp3Player {
   val Log = Logger.getLogger(getClass.getName);
   val NoText = <span/>
   @volatile var currStory: Option[Story] = None
@@ -66,10 +70,17 @@ class StoryTeller(val kojoCtx: core.KojoCtx) extends JPanel with music.Mp3Player
   setLayout(new BorderLayout())
 
   val ep = new JEditorPane()
-  ep.setEditorKit(CustomHtmlEditorKit())
+  val baseStoryFont = new Font(Font.SANS_SERIF, Font.PLAIN, 20)
+  val storyFont = languageBehavior.fontWithFallback(baseStoryFont)
+  val baseCodeFont = new Font(Font.MONOSPACED, Font.PLAIN, 20)
+  val codeFont = languageBehavior.fontWithFallback(baseCodeFont)
+  val extraCssRules =
+    if (codeFont.getFamily == baseCodeFont.getFamily) Nil
+    else Seq(s"pre, code, tt { font-family: '${codeFont.getFamily}'; }")
+  ep.setEditorKit(CustomHtmlEditorKit(extraCssRules))
 
   ep.putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES, true);
-  ep.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 20))
+  ep.setFont(storyFont)
   ep.setEditable(false)
   ep.addHyperlinkListener(new LinkListener(this))
   ep.setBackground(Theme.currentTheme.defaultBg)

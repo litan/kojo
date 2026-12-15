@@ -7,10 +7,12 @@ import javax.swing.BorderFactory
 import javax.swing.JLabel
 import javax.swing.JPanel
 
-class StatusBar extends JPanel {
+import net.kogics.kojo.lite.i18n.LanguageBehavior
+
+class StatusBar(languageBehavior: LanguageBehavior = LanguageBehavior.current) extends JPanel {
   setLayout(new BorderLayout())
   val statusText = new JLabel
-  statusText.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 11))
+  statusText.setFont(languageBehavior.fontWithFallback(new Font(Font.SANS_SERIF, Font.PLAIN, 11)))
   statusText.setBorder(BorderFactory.createLineBorder(Color.lightGray))
   add(statusText, BorderLayout.CENTER)
 

@@ -134,4 +134,39 @@ class LanguageInitializationTest extends FunSuite with Matchers {
       loader.close()
     }
   }
+
+  test("Hindi fallback font before look-and-feel setup does not freeze the UI font size") {
+    val urls = System.getProperty("java.class.path").split(File.pathSeparator).map(p => new File(p).toURI.toURL)
+    val loader = new URLClassLoader(urls, null)
+    try {
+      SwingUtilities.invokeAndWait(new Runnable {
+        def run(): Unit = {
+          val defaults = UIManager.getLookAndFeelDefaults
+          val original = defaults.get("defaultFont")
+          try {
+            defaults.put("defaultFont", new FontUIResource(java.awt.Font.SANS_SERIF, java.awt.Font.PLAIN, 10))
+            val hiClass = loader.loadClass("net.kogics.kojo.lite.i18n.hi.HindiLanguageBehavior$")
+            val hi = hiClass.getField("MODULE$").get(null)
+            val incomplete = new java.awt.Font(java.awt.Font.SANS_SERIF, java.awt.Font.BOLD | java.awt.Font.ITALIC, 17) {
+              override def canDisplayUpTo(text: String): Int = 0
+            }
+            val fallback = hiClass.getMethod("fontWithFallback", classOf[java.awt.Font])
+              .invoke(hi, incomplete).asInstanceOf[java.awt.Font]
+            fallback.getFamily should be("Noto Sans Devanagari UI")
+            fallback.getSize should be(17)
+            // Simulate look-and-feel setup installing a different defaultFont size afterwards.
+            defaults.put("defaultFont", new FontUIResource(java.awt.Font.SANS_SERIF, java.awt.Font.PLAIN, 18))
+            val uiFont = hiClass.getMethod("font").invoke(hi).asInstanceOf[java.awt.Font]
+            uiFont.getFamily should be("Noto Sans Devanagari UI")
+            uiFont.getSize should be(20)
+          }
+          finally {
+            if (original == null) defaults.remove("defaultFont")
+            else defaults.put("defaultFont", original)
+          }
+        }
+      })
+    }
+    finally loader.close()
+  }
 }

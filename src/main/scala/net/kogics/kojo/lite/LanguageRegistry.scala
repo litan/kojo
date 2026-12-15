@@ -33,10 +33,8 @@ object LanguageRegistry {
 
   val registrations: List[LanguageDescriptor] = List(
     LanguageDescriptor("en"),
-    LanguageDescriptor("hi", Some("hi"), "हिंदी Scala टूलचेन डाउनलोड हो रहा है", DownloadFailurePrompt(
-      "हिंदी कुंजीशब्द समर्थन डाउनलोड नहीं हो सका।\n" +
-        "कोजो Scala के मानक कुंजीशब्दों के साथ जारी रह सकता है।",
-      "जारी रखें")),
+    // Keep Hindi launcher prompts in English: SwingFetchProgress runs before Kojo loads its bundled Hindi font.
+    LanguageDescriptor("hi", Some("hi")),
     LanguageDescriptor("tr", Some("tr"), "Türkçe Scala derleyicisi indiriliyor", DownloadFailurePrompt(
       "Türkçe anahtar sözcük desteği indirilemedi.\n" +
         "Kojo, standart Scala anahtar sözcükleriyle devam edebilir.",

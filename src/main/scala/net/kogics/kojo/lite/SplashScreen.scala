@@ -28,8 +28,7 @@ class SplashScreen extends JWindow {
   kojoIcon.setBounds(0, 0, 430, 280);
 
   val msg = new JLabel(Utils.loadString("S_Loading"))
-  msg.setFont(new Font(Font.SANS_SERIF, Font.BOLD | Font.ITALIC,
-    14 + LanguageBehavior.current.splashMessageFontSizeDelta))
+  msg.setFont(SplashScreen.messageFont(LanguageBehavior.current))
   msg.setBounds(60, 150, 250, math.max(20, msg.getPreferredSize.height));
 
 //  val versionString = s"v${Versions.KojoVersion} ${Versions.KojoRevision} "
@@ -50,4 +49,11 @@ class SplashScreen extends JWindow {
       setVisible(false);
     }
   }
+}
+
+object SplashScreen {
+  private[lite] def messageFont(languageBehavior: LanguageBehavior): Font =
+    languageBehavior.fontWithFallback(
+      new Font(Font.SANS_SERIF, Font.BOLD | Font.ITALIC, 14 + languageBehavior.splashMessageFontSizeDelta)
+    )
 }

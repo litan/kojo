@@ -244,9 +244,10 @@ def showCatSummary(cat: String) {
 
 def showHelp(key: String) {
     if (helpOn) {
-        helpPane.setText(s"""<body style="$helpStyle">
+        val fam = helpPane.getFont.getFamily
+        helpPane.setText(s"""<html><head><style>pre, code, tt { font-family: '$fam'; }</style></head><body style="$helpStyle">
         ${stHelpFor(key)}
-        </body>
+        </body></html>
         """
         )
         helpPane.setCaretPosition(0)
@@ -281,6 +282,7 @@ runInGuiThread {
     helpPane = new JEditorPane
     helpPane.setBackground(Color(255, 255, 51))
     helpPane.setContentType("text/html")
+    helpPane.putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES, true)
     helpPane.setEditable(false)
     val helpScroller = new JScrollPane(helpPane)
     helpScroller.setBorder(BorderFactory.createLineBorder(gray, 1))

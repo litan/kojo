@@ -10,6 +10,7 @@ trait LanguageBehavior {
   def allowsPlainNameFallback(owner: String): Boolean = false
   def customUiFont: Option[Font] = None
   def splashMessageFontSizeDelta: Int = 0
+  def fontWithFallback(font: Font): Font = font
   def editorFont(baseFont: Font, baseSize: Float): Font = {
     val preferredFont = LanguageBehavior.preferredEditorFontFamily match {
       case Some(family) => new Font(family, baseFont.getStyle, baseFont.getSize)

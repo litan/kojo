@@ -23,7 +23,9 @@ import java.awt.Rectangle
 import java.awt.Shape
 import javax.swing.text.html.CSS
 import javax.swing.text.html.HTML
+import javax.swing.text.html.HTMLDocument
 import javax.swing.text.html.HTMLEditorKit
+import javax.swing.text.Document
 import javax.swing.text.Element
 import javax.swing.text.Position
 import javax.swing.text.StyleConstants
@@ -42,11 +44,24 @@ object CustomHtmlEditorKit {
     formula.createTeXIcon(TeXConstants.STYLE_DISPLAY, 18)
   }
   // force usage of companion object - to warm up the latex subsystem
-  def apply() = new CustomHtmlEditorKit()
+  def apply(extraCssRules: Seq[String] = Nil) = new CustomHtmlEditorKit(extraCssRules)
 }
 
-class CustomHtmlEditorKit private extends HTMLEditorKit {
+class CustomHtmlEditorKit private (extraCssRules: Seq[String]) extends HTMLEditorKit {
   override def getViewFactory() = new CustomHtmlFactory()
+
+  override def createDefaultDocument(): Document = {
+    val doc = super.createDefaultDocument()
+    if (extraCssRules.nonEmpty) {
+      doc match {
+        case htmlDoc: HTMLDocument =>
+          val sheet = htmlDoc.getStyleSheet
+          extraCssRules.foreach(sheet.addRule)
+        case _ =>
+      }
+    }
+    doc
+  }
 }
 
 class CustomHtmlFactory extends HTMLEditorKit.HTMLFactory {
