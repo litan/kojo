@@ -6,6 +6,7 @@ import java.awt.font.TextLayout
 import java.awt.image.BufferedImage
 import java.lang.reflect.InvocationTargetException
 import javax.swing.{JFrame, KeyStroke, SwingUtilities}
+import net.kogics.kojo.lite.i18n.hi.HindiLanguageBehavior
 import net.kogics.kojo.lite.i18n.{HindiInit, LanguageBehavior, LanguageEditorDataRegistry}
 import net.kogics.kojo.util.Utils
 import org.fife.ui.rsyntaxtextarea.{RSyntaxTextArea, RSyntaxTextAreaEditorKit, SyntaxConstants, TokenTypes}
@@ -166,6 +167,35 @@ class HindiEditorFontTest extends FunSuite with Matchers {
     }
   }
 
+  test("Hindi keeps a supported font and uses bundled Noto for incomplete Devanagari coverage") {
+    onEdt {
+      val supported = new Font(Font.MONOSPACED, Font.PLAIN, 16) {
+        override def canDisplayUpTo(text: String): Int = -1
+      }
+      HindiLanguageBehavior.withHindiFallback(supported) should be theSameInstanceAs supported
+
+      val incomplete = new Font(Font.MONOSPACED, Font.BOLD | Font.ITALIC, 16) {
+        override def canDisplayUpTo(text: String): Int = text.indexOf('ि')
+      }
+      val fallback = HindiLanguageBehavior.withHindiFallback(incomplete)
+      fallback.getFamily should be("Noto Sans Devanagari UI")
+      fallback.getStyle should be(incomplete.getStyle)
+      fallback.getSize2D should be(incomplete.getSize2D)
+      fallback.canDisplayUpTo("val नाम = \"हिन्दी\"") should be(-1)
+      val behavior = new LanguageBehavior {
+        override def editorFont(baseFont: Font, baseSize: Float): Font =
+          fallback.deriveFont(baseFont.getStyle, baseSize * 1.1f)
+        override def editorTopPadding: Int = HindiLanguageBehavior.editorTopPadding
+        override def editorBottomPadding: Int = HindiLanguageBehavior.editorBottomPadding
+      }
+      withEditor("hi", behavior) { editor =>
+        editor.codePanes.foreach(checkMatras)
+        editor.increaseFontSizeAction.actionPerformed(null)
+        editor.codePanes.foreach(checkMatras)
+      }
+    }
+  }
+
   private def checkMatras(pane: RSyntaxTextArea): Unit = {
     val image = new BufferedImage(800, 260, BufferedImage.TYPE_INT_ARGB)
     val graphics = image.createGraphics()
@@ -174,7 +204,7 @@ class HindiEditorFontTest extends FunSuite with Matchers {
       for (kind <- List(TokenTypes.IDENTIFIER, TokenTypes.RESERVED_WORD,
           TokenTypes.COMMENT_EOL, TokenTypes.LITERAL_STRING_DOUBLE_QUOTE)) {
         val font = pane.getFontForTokenType(kind)
-        font.getFamily should be(Font.MONOSPACED)
+        font.getFamily should be(pane.getFont.getFamily)
         font.canDisplayUpTo("किं कीं कुं कूँ कृं हैं हूँ val") should be(-1)
         val layout = new TextLayout("किं कीं कुं कूँ कृं हैं हूँ", font, graphics.getFontRenderContext)
         val ink = layout.getPixelBounds(null, 0, 0)

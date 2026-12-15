@@ -25,8 +25,16 @@ object HindiLanguageBehavior extends LanguageBehavior {
 
   override def splashMessageFontSizeDelta: Int = 3
 
-  override def editorFont(baseFont: Font, baseSize: Float): Font =
-    new Font(Font.MONOSPACED, baseFont.getStyle, 1).deriveFont(baseSize * 1.1f)
+  override def editorFont(baseFont: Font, baseSize: Float): Font = {
+    val mono = new Font(Font.MONOSPACED, baseFont.getStyle, 1).deriveFont(baseSize * 1.1f)
+    withHindiFallback(mono)
+  }
+
+  private[lite] def withHindiFallback(mono: Font): Font = {
+    // Java's Monospaced family can lack Devanagari on Windows without supplemental fonts.
+    if (mono.canDisplayUpTo("हिन्दी आगे मुड़ें कूँ कृ") == -1) mono
+    else font.deriveFont(mono.getStyle, mono.getSize2D)
+  }
 
   // Lower matras in the monospace fallback extend beyond RSyntaxTextArea's metrics.
   override def editorBottomPadding: Int = 2
