@@ -50,13 +50,13 @@ val tTemplates = LinkedHashMap(
     "कूदो()               " -> "कूदो(${c})",
     "दाएँ()             " -> "दाएँ(${c})",
     "बाएँ()              " -> "बाएँ(${c})",
-    "गति()          " -> "गति(${c}medium)",
+    "गति()          " -> "गति(${c}मध्यम)",
     "कलम_का_रंग()       " -> "कलम_का_रंग(${c}randomColor)",
-    "भरने_का_रंग()      " -> "भरने_का_रंग(${c}blue)",
+    "भरने_का_रंग()      " -> "भरने_का_रंग(${c}नीला)",
     "कलम_की_मोटाई()   " -> "कलम_की_मोटाई(${c}4)",
-    "पृष्ठभूमि()     " -> "पृष्ठभूमि(${c}black)",
-    "savePosHe()          " -> "savePosHe()",
-    "restorePosHe()       " -> "restorePosHe()",
+    "पृष्ठभूमि()     " -> "पृष्ठभूमि(${c}काला)",
+    "दिशा_सेव_करो()          " -> "दिशा_सेव_करो()",
+    "दिशा_पुनः_प्रयोग_करो()       " -> "दिशा_पुनः_प्रयोग_करो()",
     "दोहराओ() {...}      " -> """दोहराओ(${c}4) {
 }""",
     "परिभाषा       [निर्देश]  " -> """परिभाषा ${c}newcmd() {
@@ -64,11 +64,11 @@ val tTemplates = LinkedHashMap(
 )
 
 val cfTemplates = LinkedHashMap(
-    "repeat    [command]  " -> """repeat(${c}4) {
-    forward(50)
+    "दोहराओ    [command]  " -> """दोहराओ(${c}4) {
+    आगे(50)
 }""",
-    "repeatFor [command]  " -> """repeatFor(${c}1 to 5) { n =>
-    println(n)
+    "दोहराओ_प्रत्येक [command]  " -> """दोहराओ_प्रत्येक(${c}1 to 5) { n =>
+    पंक्ति_छापो(n)
 }""",
     "if        [command]  " -> """if (${c}true) {
     setPenColor(blue)
@@ -81,7 +81,7 @@ else {
 }""",
     "if-else   [expr]     " -> """if (${c}true) 5 else 9""",
     "for       [command]  " -> """for (i <- ${c}1 to 4) {
-    println(i)
+    पंक्ति_छापो(i)
 }""",
     "for       [expr]     " -> """for (${c}i <- 1 to 4) yield (2 * i)""",
     "recursion [command]  " -> """def ${c}pattern(n: Int) {
@@ -129,8 +129,8 @@ val ptTemplates = LinkedHashMap(
     "rot(a)               " -> "rot(${c}45)",
     "scale(f)             " -> "scale(${c}2)",
     "trans(x,y)           " -> "trans(${c}10, 10)",
-    "penColor(c)          " -> "penColor(${c}blue)",
-    "fillColor(c)         " -> "fillColor(${c}blue)",
+    "penColor(c)          " -> "penColor(${c}नीला)",
+    "fillColor(c)         " -> "fillColor(${c}नीला)",
     "penWidth(w)          " -> "penWidth(${c}4)",
     "hue(f)               " -> "hue(${c}0.1)",
     "sat(f)               " -> "sat(${c}0.1)",
