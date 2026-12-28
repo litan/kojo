@@ -71,15 +71,15 @@ object HindiAPI {
     def भरने_का_रंग(रंग: java.awt.Color) = englishTurtle.setFillColor(रंग)
     def कलम_की_मोटाई(n: Double) = englishTurtle.setPenThickness(n)
     def गति(गति: Speed) = englishTurtle.setSpeed(गति: Speed)
-    def saveStyle() = englishTurtle.saveStyle()
-    def restoreStyle() = englishTurtle.restoreStyle()
-    def savePosHe() = englishTurtle.savePosHe()
-    def restorePosHe() = englishTurtle.restorePosHe()
-    def किरणें_दिखाओ() = englishTurtle.beamsOn()
-    def किरणें_छिपाओ() = englishTurtle.beamsOff()
-    def वस्त्र_चुनो(फ़ाइल_नाम: String) = englishTurtle.setCostume(फ़ाइल_नाम)
-    def वस्त्र_चुनो(फ़ाइल_नाम: String*) = englishTurtle.setCostumes(फ़ाइल_नाम: _*)
-    def अगला_वस्त्र() = englishTurtle.nextCostume()
+    def शैली_सेव_करो() = englishTurtle.saveStyle()
+    def शैली_पुनः_प्रयोग_करो() = englishTurtle.restoreStyle()
+    def दिशा_सेव_करो() = englishTurtle.savePosHe()
+    def दिशा_पुनः_प्रयोग_करो() = englishTurtle.restorePosHe()
+    def प्रकाश_चालू_करो() = englishTurtle.beamsOn()
+    def प्रकाश_बंद_करो() = englishTurtle.beamsOff()
+    def वेशभूषा_चुनो(फाइल_का_नाम: String) = englishTurtle.setCostume(फाइल_का_नाम)
+    def वेशभूषाएँ_चुनो(फाइल_का_नाम: String*) = englishTurtle.setCostumes(फाइल_का_नाम: _*)
+    def अगली_वेशभूषा() = englishTurtle.nextCostume()
 
     val धीमी = core.Slow
     val मध्यम = core.Medium
@@ -87,15 +87,15 @@ object HindiAPI {
     val अति_तीव्र = core.SuperFast
 
 
-//    def saveStyle() = englishTurtle.saveStyle()
-//    def restoreStyle() = englishTurtle.restoreStyle()
-//    def savePosHe() = englishTurtle.savePosHe()
-//    def restorePosHe() = englishTurtle.restorePosHe()
-//    def beamsOn() = englishTurtle.beamsOn()
-//    def beamsOff() = englishTurtle.beamsOff()
-//    def setCostume(fileName: String) = englishTurtle.setCostume(fileName)
-//    def setCostumes(fileName: String*) = englishTurtle.setCostumes(fileName: _*)
-//    def nextCostume() = englishTurtle.nextCostume()
+    //    def saveStyle() = englishTurtle.saveStyle()
+    //    def restoreStyle() = englishTurtle.restoreStyle()
+    //    def savePosHe() = englishTurtle.savePosHe()
+    //    def restorePosHe() = englishTurtle.restorePosHe()
+    //    def beamsOn() = englishTurtle.beamsOn()
+    //    def beamsOff() = englishTurtle.beamsOff()
+    //    def setCostume(fileName: String) = englishTurtle.setCostume(fileName)
+    //    def setCostumes(fileName: String*) = englishTurtle.setCostumes(fileName: _*)
+    //    def nextCostume() = englishTurtle.nextCostume()
   }
   class कछुआ(override val englishTurtle: Turtle) extends HindiTurtle {
     def this(startX: Double, startY: Double, costumeFileName: String) = this(builtins.TSCanvas.newTurtle(startX, startY, costumeFileName))
@@ -107,7 +107,7 @@ object HindiAPI {
   }
   object कछुआ extends कछुआ0(builtins.TSCanvas.turtle0)
   def पोंछो() = builtins.TSCanvas.clear()
-  def clearOutput() = builtins.clearOutput()
+  def आउटपुट_पोंछो() = builtins.clearOutput()
   lazy val नीला = builtins.blue
   lazy val लाल = builtins.red
   lazy val पीला = builtins.yellow
@@ -161,7 +161,7 @@ object HindiAPI {
   }
 
   //simple IO
-  def पंक्ति_पढ़ो(संदेश: String = "") = builtins.readln(संदेश)
+  def वाक्य_पढ़ो(संदेश: String = "") = builtins.readln(संदेश)
 
   def पंक्ति_छापो(data: Any) = println(data) //Transferred here from sv.tw.kojo.
   def पंक्ति_छापो() = println()
@@ -171,8 +171,8 @@ object HindiAPI {
     val faktor = math.pow(10, अंक).toDouble
     math.round(संख्या.doubleValue * faktor).toLong / faktor
   }
-  def random(ऊपरी_सीमा: Int) = builtins.random(ऊपरी_सीमा)
-  def randomDouble(ऊपरी_सीमा: Int) = builtins.randomDouble(ऊपरी_सीमा)
+  def यादृच्छिक(ऊपरी_सीमा: Int) = builtins.random(ऊपरी_सीमा)
+  def यादृच्छिक_दशमलव_संख्या(ऊपरी_सीमा: Int) = builtins.randomDouble(ऊपरी_सीमा)
 
   //some type aliases in Swedish
   type पूर्णांक = Int
@@ -227,7 +227,7 @@ object HindiInit {
     "उत्तर" -> "उत्तर()",
     "दक्षिण" -> "दक्षिण()",
     "एनिमेशन_देरी" -> "एनिमेशन_देरी(${मिलीसेकंड})",
-    "लिखो" -> "लिखो(${text})",
+    "लिखो" -> "लिखो(${पाठ})",
     "अक्षर_का_आकार" -> "अक्षर_का_आकार(${आकार})",
     "चाप" -> "चाप(${त्रिज्या},${कोण})",
     "वृत्त" -> "वृत्त(${त्रिज्या})",
@@ -239,37 +239,38 @@ object HindiInit {
     "कलम_का_रंग" -> "कलम_का_रंग(${रंग})",
     "भरने_का_रंग" -> "भरने_का_रंग(${रंग})",
     "कलम_की_मोटाई" -> "कलम_की_मोटाई(${चौड़ाई})",
-    "saveStyle" -> "saveStyle()",
-    "restoreStyle" -> "restoreStyle()",
-    "savePosHe" -> "savePosHe()",
-    "restorePosHe" -> "restorePosHe()",
-    "किरणें_दिखाओ" -> "किरणें_दिखाओ()",
-    "किरणें_छिपाओ" -> "किरणें_छिपाओ()",
+    "शैली_सेव_करो" -> "शैली_सेव_करो()",
+    "शैली_पुनः_प्रयोग_करो" -> "शैली_पुनः_प्रयोग_करो()",
+    "दिशा_सेव_करो" -> "दिशा_सेव_करो()",
+    "दिशा_पुनः_प्रयोग_करो" -> "दिशा_पुनः_प्रयोग_करो()",
+    "प्रकाश_चालू_करो" -> "प्रकाश_चालू_करो()",
+    "प्रकाश_बंद_करो" -> "प्रकाश_बंद_करो()",
     "पोंछो" -> "पोंछो()",
-    "clearOutput" -> "clearOutput()",
+    "आउटपुट_पोंछो" -> "आउटपुट_पोंछो()",
     "पृष्ठभूमि" -> "पृष्ठभूमि(${रंग})",
     "पृष्ठभूमिV" -> "पृष्ठभूमिV(${रंग1},${रंग2})",
     "दोहराओ" -> "दोहराओ(${गिनती}) {\n    ${cursor}\n}",
     "दोहराओ_गिनती_सहित" -> "दोहराओ_गिनती_सहित(${गिनती}) { i =>\n    ${cursor}\n}",
     "दोहराओ_जब_तक" -> "दोहराओ_जब_तक(${स्थिति}) {\n    ${cursor}\n}",
     "दोहराओ_प्रत्येक" -> "दोहराओ_प्रत्येक(${क्रम}) { ${e} =>\n    ${cursor}\n}",
-    "पंक्ति_छापो" -> "पंक्ति_छापो(${text})",
-    "पंक्ति_पढ़ो" -> "पंक्ति_पढ़ो(${संदेश})",
+    "पंक्ति_छापो" -> "पंक्ति_छापो(${पाठ})",
+    "वाक्य_पढ़ो" -> "वाक्य_पढ़ो(${संदेश})",
     "लगभग" -> "लगभग(${संख्या},${अंक})",
-    "random" -> "random(${ऊपरी_सीमा})",
-    "randomDouble" -> "randomDouble(${ऊपरी_सीमा})",
-    "वस्त्र_चुनो" -> "वस्त्र_चुनो(${फ़ाइल_नाम})",
-    "अगला_वस्त्र" -> "अगला_वस्त्र()",
+    "यादृच्छिक" -> "यादृच्छिक(${ऊपरी_सीमा})",
+    "यादृच्छिक_दशमलव_संख्या" -> "यादृच्छिक_दशमलव_संख्या(${ऊपरी_सीमा})",
+    "वेशभूषा_चुनो" -> "वेशभूषा_चुनो(${फाइल_का_नाम})",
+    "वेशभूषाएँ_चुनो" -> "वेशभूषाएँ_चुनो(${फाइल_का_नाम})",
+    "अगली_वेशभूषा" -> "अगली_वेशभूषा()",
     "गति" -> "गति(${cursor})"
   )
 
   val helpContent = Map(
-    "आगे" -> <div><strong>आगे</strong>(numSteps) - कछुए को दिए गए कदमों की संख्या के बराबर आगे बढ़ाता है। </div>.toString,
-    "बाएँ" -> <div> <strong>बाएँ</strong>() - कछुए को 90 डिग्री बाएँ घुमाता है! <br/> <strong>बाएँ</strong>(कोण) - कछुए को दिए गए कोण के अनुसार बाएँ घुमाता है! <br/> <strong>बाएँ</strong>(कोण, radius) - दिए गए कोण के अनुसार, दी गयी त्रिज्या के आधार पर बाएँ घुमाता है! <br/> </div>.toString,
-    "दाएँ" -> <div> <strong>दाएँ</strong>() - कछुए को 90 डिग्री दाएँ घुमाता है! <br/> <strong>दाएँ</strong>(कोण) - कछुए को दिए गए कोण के अनुसार दाएँ घुमाता है! <br/> <strong>दाएँ</strong>(कोण, त्रिज्या) - दिए गए कोण के अनुसार, दी गयी त्रिज्या के आधार पर दाएँ घुमाता है! <br/> </div>.toString,
-    "छलाँग_लगाओ" -> <div> <strong>jumpTo</strong>(x, y) - बिना रेखा बनाये कछुए को (x,y) बिंदु पर स्थापित करता है! कछुए की दिशा नहीं बदली जाती!  <br/> </div>.toString,
-    "यहाँ_जाओ" -> <div><strong>moveTo</strong>(x, y) - कछुए को (x,y) बिंदु की ओर घुमा कर बढ़ता है! </div>.toString,
-    "कूदो" -> <div> <strong>hop</strong>(numSteps) - कछुए को <em>बिना रेखा बनाये</em> दी गयी संख्या के आधार पर आगे बढ़ता है!, इसलिए कोई रेखा नहीं खिंचती। कूदने के बाद कलम नीचे कर दी जाती है। <br/> </div>.toString,
+    "आगे" -> <div><strong>आगे</strong>(कदम) - कछुए को दिए गए कदमों की संख्या के बराबर आगे बढ़ाता है।</div>.toString,
+    "बाएँ" -> <div> <strong>बाएँ</strong>() - कछुए को 90 डिग्री बाएँ घुमाता है। <br/> <strong>बाएँ</strong>(कोण) - कछुए को दिए गए कोण के अनुसार बाएँ घुमाता है। <br/> <strong>बाएँ</strong>(कोण, त्रिज्या) - दिए गए कोण के अनुसार, दी गई त्रिज्या के आधार पर बाएँ घुमाता है। <br/> </div>.toString,
+    "दाएँ" -> <div> <strong>दाएँ</strong>() - कछुए को 90 डिग्री दाएँ घुमाता है। <br/> <strong>दाएँ</strong>(कोण) - कछुए को दिए गए कोण के अनुसार दाएँ घुमाता है। <br/> <strong>दाएँ</strong>(कोण, त्रिज्या) - दिए गए कोण के अनुसार, दी गई त्रिज्या के आधार पर दाएँ घुमाता है। <br/> </div>.toString,
+    "छलाँग_लगाओ" -> <div> <strong>छलाँग_लगाओ</strong>(x, y) - बिना रेखा बनाए कछुए को (x, y) बिंदु पर रख देता है। कछुए की दिशा नहीं बदलती। <br/> </div>.toString,
+    "यहाँ_जाओ" -> <div><strong>यहाँ_जाओ</strong>(x, y) - कछुए को (x, y) बिंदु की ओर घुमाकर वहाँ तक आगे बढ़ाता है।</div>.toString,
+    "कूदो" -> <div> <strong>कूदो</strong>(कदम) - कछुए को <em>बिना रेखा बनाए</em> दिए गए कदमों के बराबर आगे बढ़ाता है, इसलिए कोई रेखा नहीं खिंचती। कूदने के बाद कलम नीचे कर दी जाती है। <br/> </div>.toString,
     "घर" -> <div><strong>घर</strong>() - कछुए को स्क्रीन के केंद्र में उसकी मूल जगह पर ले जाता है और उसका मुँह उत्तर की ओर कर देता है।</div>.toString,
     "ओर" -> <div><strong>ओर</strong>(x, y) - कछुए को बिंदु (x, y) की ओर घुमाता है।</div>.toString,
     "दिशा" -> <div><strong>दिशा</strong>(कोण) - कछुए की दिशा दिए गए कोण पर सेट करता है (0 स्क्रीन के दाईं ओर यानी <em>पूर्व</em> की ओर है, 90 ऊपर यानी <em>उत्तर</em> की ओर है)।</div>.toString,
@@ -282,35 +283,36 @@ object HindiInit {
     "लिखो" -> <div><strong>लिखो</strong>(वस्तु) - कछुए से उसकी वर्तमान जगह पर दी गई वस्तु को अक्षरों की श्रृंखला के रूप में लिखवाता है।</div>.toString,
     "अक्षर_का_आकार" -> <div><strong>अक्षर_का_आकार</strong>(n) - उस कलम के अक्षरों का आकार तय करता है जिससे कछुआ लिखता है।</div>.toString,
     "चाप" -> <div> <strong>चाप</strong>(त्रिज्या, कोण) - कछुए से दी गई त्रिज्या और कोण का चाप बनवाता है।<br/> धनात्मक कोण से कछुआ बाएँ (वामावर्त) जाता है। ऋणात्मक कोण से कछुआ दाएँ (दक्षिणावर्त) जाता है।<br/> </div>.toString,
-    "वृत्त" -> <div> <strong>वृत्त</strong>(त्रिज्या) - कछुए से दी गई त्रिज्या का वृत्त बनवाता है। <br/> वृत्त(50) कमांड, चाप(50, 360) कमांड के बराबर है।<br/> </div>.toString,
-    "दिखो" -> <div><strong>दिखो</strong>() - छिपो() कमांड से छिपाए गए कछुए को फिर से दिखाता है।</div>.toString,
-    "छिपो" -> <div><strong>छिपो</strong>() - कछुए को छिपा देता है। उसे फिर से दिखाने के लिए दिखो() कमांड का उपयोग करें।</div>.toString,
-    "कलम_नीचे" -> <div> <strong>कलम_नीचे</strong>() - कछुए की कलम नीचे कर देता है, ताकि कछुआ चलते समय रेखाएँ खींचे।<br/> कछुए की कलम सामान्यतः नीचे ही रहती है। <br/> </div>.toString,
-    "कलम_ऊपर" -> <div><strong>कलम_ऊपर</strong>() - कछुए की कलम ऊपर उठा देता है, ताकि कछुआ चलते समय रेखाएँ न खींचे। <br/></div>.toString,
+    "वृत्त" -> <div> <strong>वृत्त</strong>(त्रिज्या) - कछुए से दी गई त्रिज्या का वृत्त बनवाता है। <br/> वृत्त(50) और चाप(50, 360) एक ही काम करते हैं। <br/> </div>.toString,
+    "दिखो" -> <div><strong>दिखो</strong>() - छिपो() कमांड से अदृश्य किए गए कछुए को फिर से दिखाता है।</div>.toString,
+    "छिपो" -> <div><strong>छिपो</strong>() - कछुए को अदृश्य कर देता है। उसे दोबारा दिखाने के लिए दिखो() कमांड इस्तेमाल करें।</div>.toString,
+    "कलम_नीचे" -> <div> <strong>कलम_नीचे</strong>() - कछुए की कलम नीचे करता है, ताकि कछुआ चलते समय रेखाएँ बनाए। <br/> कलम सामान्यतः नीचे ही रहती है। <br/> </div>.toString,
+    "कलम_ऊपर" -> <div><strong>कलम_ऊपर</strong>() - कछुए की कलम ऊपर उठाता है, ताकि कछुआ चलते समय रेखाएँ न बनाए। <br/></div>.toString,
     "कलम_नीचे_है" -> <div><strong>कलम_नीचे_है</strong> - बताता है कि कछुए की कलम नीचे है या नहीं।</div>.toString,
-    "कलम_का_रंग" -> <div><strong>कलम_का_रंग</strong>(रंग) - उस कलम का रंग तय करता है जिससे कछुआ चित्र बनाता है। <br/></div>.toString,
-    "भरने_का_रंग" -> <div><strong>भरने_का_रंग</strong>(रंग) - कछुए द्वारा बनाई गई आकृतियों में भरा जाने वाला रंग तय करता है। <br/></div>.toString,
-    "कलम_की_मोटाई" -> <div><strong>कलम_की_मोटाई</strong>(मोटाई) - उस कलम की मोटाई तय करता है जिससे कछुआ चित्र बनाता है। <br/></div>.toString,
-    "saveStyle" -> <div> <strong>शैली_सहेजो</strong>() - कछुए की वर्तमान शैली सेव करता है, ताकि उसे बाद में <tt>शैली_लौटाओ()</tt> से आसानी से वापस लाया जा सके। <br/> <p> कछुए की शैली में ये शामिल हैं: <ul> <li>कलम का रंग</li> <li>कलम की मोटाई</li> <li>भरने का रंग</li> <li>कलम का अक्षर-रूप (फ़ॉन्ट)</li> <li>कलम ऊपर/नीचे की स्थिति</li> </ul> </p> </div>.toString,
-    "restoreStyle" -> <div> <strong>restoreStyle</strong>() - Restores the turtle's style based on an earlier <tt>saveStyle()</tt>. <br/> <p> The turtle's style includes: <ul> <li>Pen Color</li> <li>Pen Thickness</li> <li>Fill color</li> <li>Pen Font</li> <li>Pen Up/Down state</li> </ul> </p> </div>.toString,
-    "savePosHe" -> <div> <strong>savePosHe</strong>() - Saves the turtle's current position and heading, so that they can easily be restored later with a <tt>restorePosHe()</tt>. <br/> </div>.toString,
-    "restorePosHe" -> <div> <strong>restorePosHe</strong>() - Restores the turtle's current position and heading based on an earlier <tt>savePosHe()</tt>. <br/> </div>.toString,
-    "किरणें_दिखाओ" -> <div><strong>beamsOn</strong>() - Shows crossbeams centered on the turtle - to help with thinking about the turtle's heading/orientation.</div>.toString,
-    "किरणें_छिपाओ" -> <div><strong>beamsOff</strong>() - Hides the turtle crossbeams that are turned on by a <tt>beamsOn()</tt>.</div>.toString,
-    "पोंछो" -> <div><strong>clear</strong>() - Clears the turtle canvas, and brings the turtle to the center of the canvas.</div>.toString,
-    "clearOutput" -> <div><strong>clearOutput</strong>() - Clears the output window.</div>.toString,
-    "पृष्ठभूमि" -> <div> <strong>setBackground</strong>(color) - Sets the canvas background to the specified color. You can use predefined colors for setting the background, or you can create your own colors using the <tt>Color</tt>, <tt>ColorHSB</tt>, and <tt>ColorG</tt> functions. </div>.toString,
-    "पृष्ठभूमिV" -> <div><strong>setBackgroundV</strong>(color1, color2) - Sets the canvas background to a vertical color gradient defined by the two specified colors. </div>.toString,
-    "दोहराओ" -> <div><strong>repeat</strong>(n){{ }} - Repeats the specified block of commands (within braces) n number of times.<br/></div>.toString,
-    "दोहराओ_गिनती_सहित" -> <div><strong>repeati</strong>(n) {{i => }} - Repeats the specified block of commands (within braces) n number of times. The current repeat index is available as <tt>i</tt> within the braces. </div>.toString,
-    "दोहराओ_जब_तक" -> <div><strong>repeatWhile</strong>(cond) {{ }} - Repeats the specified block of commands (within braces) while the given condition is true.</div>.toString,
-    "दोहराओ_प्रत्येक" -> <div><strong>repeatFor</strong>(seq){{ }} - Repeats the specified block of commands (within braces) for each element in the given sequence.<br/></div>.toString,
-    "पंक्ति_छापो" -> <div><strong>println</strong>(obj) - Displays the given object as a string in the output window, with a newline at the end.</div>.toString,
-    "पंक्ति_पढ़ो" -> <div><strong>readln</strong>(promptString) - Displays the given prompt in the output window and reads a line that the user enters.</div>.toString,
-    "लगभग" -> <div><strong>round</strong>(n, digits) - Rounds the given number n to the specified number of digits after the decimal point.</div>.toString,
-    "random" -> <div><strong>random</strong>(upperBound) - Returns a random integer between 0 (inclusive) and upperBound (exclusive).</div>.toString,
-    "randomDouble" -> <div><strong>randomDouble</strong>(upperBound) - Returns a random double-precision decimal number between 0 (inclusive) and upperBound (exclusive).</div>.toString,
-    "वस्त्र_चुनो" -> <div><strong>setCostume</strong>(costumeFile) - Changes the costume (i.e. image) associated with the turtle to the image in the specified file.<br/> <strong>setCostumes</strong>(costumeFile1, costumeFile2, ...) - Specifies multiple costumes for the turtle, and sets the turtle's costume to the first one in the sequence. You can cycle through the costumes by calling <tt>nextCostume()</tt>. </div>.toString,
-    "अगला_वस्त्र" -> <div><strong>nextCostume</strong>() - Changes the turtle's costume to the next one in the sequence of costumes specified by <tt>setCostumes(...)</tt>.</div>.toString
+    "कलम_का_रंग" -> <div><strong>कलम_का_रंग</strong>(रंग) - कछुआ जिस कलम से चित्र बनाता है, उसका रंग तय करता है। <br/></div>.toString,
+    "भरने_का_रंग" -> <div><strong>भरने_का_रंग</strong>(रंग) - कछुए द्वारा बनाई गई आकृतियों को भरने का रंग तय करता है। <br/></div>.toString,
+    "कलम_की_मोटाई" -> <div><strong>कलम_की_मोटाई</strong>(मोटाई) - कछुआ जिस कलम से चित्र बनाता है, उसकी मोटाई तय करता है। <br/></div>.toString,
+    "शैली_सेव_करो" -> <div> <strong>शैली_सेव_करो</strong>() - कछुए की वर्तमान शैली सेव करता है, ताकि बाद में <tt>शैली_पुनः_प्रयोग_करो()</tt> से उसे आसानी से वापस लाया जा सके। <br/> <p> कछुए की शैली में ये शामिल हैं: <ul> <li>कलम का रंग</li> <li>कलम की मोटाई</li> <li>भरने का रंग</li> <li>कलम का फ़ॉन्ट</li> <li>कलम ऊपर/नीचे की स्थिति</li> </ul> </p> </div>.toString,
+    "शैली_पुनः_प्रयोग_करो" -> <div> <strong>शैली_पुनः_प्रयोग_करो</strong>() - पहले की गई <tt>शैली_सेव_करो()</tt> के आधार पर कछुए की शैली वापस लाता है। <br/> <p> कछुए की शैली में ये शामिल हैं: <ul> <li>कलम का रंग</li> <li>कलम की मोटाई</li> <li>भरने का रंग</li> <li>कलम का फ़ॉन्ट</li> <li>कलम ऊपर/नीचे की स्थिति</li> </ul> </p> </div>.toString,
+    "दिशा_सेव_करो" -> <div> <strong>दिशा_सेव_करो</strong>() - कछुए की वर्तमान जगह और दिशा सेव करता है, ताकि बाद में <tt>दिशा_पुनः_प्रयोग_करो()</tt> से उन्हें आसानी से वापस लाया जा सके। <br/> </div>.toString,
+    "दिशा_पुनः_प्रयोग_करो" -> <div> <strong>दिशा_पुनः_प्रयोग_करो</strong>() - पहले की गई <tt>दिशा_सेव_करो()</tt> के आधार पर कछुए की जगह और दिशा वापस लाता है। <br/> </div>.toString,
+    "प्रकाश_चालू_करो" -> <div><strong>प्रकाश_चालू_करो</strong>() - कछुए के केंद्र में आड़ी-तिरछी रेखाएँ दिखाता है, जिससे कछुए की दिशा समझने में मदद मिलती है।</div>.toString,
+    "प्रकाश_बंद_करो" -> <div><strong>प्रकाश_बंद_करो</strong>() - <tt>प्रकाश_चालू_करो()</tt> से दिखाई गई रेखाओं को छिपा देता है।</div>.toString,
+    "पोंछो" -> <div><strong>पोंछो</strong>() - कछुए का कैनवास साफ़ करता है और कछुए को कैनवास के केंद्र में ले आता है।</div>.toString,
+    "आउटपुट_पोंछो" -> <div><strong>आउटपुट_पोंछो</strong>() - आउटपुट विंडो साफ़ करता है।</div>.toString,
+    "पृष्ठभूमि" -> <div> <strong>पृष्ठभूमि</strong>(रंग) - कैनवास की पृष्ठभूमि को दिए गए रंग में बदलता है। आप पहले से तय रंग इस्तेमाल कर सकते हैं, या <tt>Color</tt>, <tt>ColorHSB</tt> और <tt>ColorG</tt> फ़ंक्शनों से अपने रंग बना सकते हैं। </div>.toString,
+    "पृष्ठभूमिV" -> <div><strong>पृष्ठभूमिV</strong>(रंग1, रंग2) - कैनवास की पृष्ठभूमि को दो दिए गए रंगों से बने ऊर्ध्वाधर (ऊपर से नीचे) ग्रेडिएंट में बदलता है। </div>.toString,
+    "दोहराओ" -> <div><strong>दोहराओ</strong>(n){{ }} - कोष्ठकों के अंदर के कमांड n बार दोहराता है।<br/></div>.toString,
+    "दोहराओ_गिनती_सहित" -> <div><strong>दोहराओ_गिनती_सहित</strong>(n) {{i => }} - कोष्ठकों के अंदर के कमांड n बार दोहराता है। वर्तमान दोहराव की संख्या कोष्ठकों के अंदर <tt>i</tt> में मिलती है। </div>.toString,
+    "दोहराओ_जब_तक" -> <div><strong>दोहराओ_जब_तक</strong>(स्थिति) {{ }} - जब तक दी गई स्थिति सही है, कोष्ठकों के अंदर के कमांड दोहराता रहता है।</div>.toString,
+    "दोहराओ_प्रत्येक" -> <div><strong>दोहराओ_प्रत्येक</strong>(क्रम){{ }} - दिए गए क्रम के हर तत्व के लिए कोष्ठकों के अंदर के कमांड दोहराता है।<br/></div>.toString,
+    "पंक्ति_छापो" -> <div><strong>पंक्ति_छापो</strong>(वस्तु) - दी गई वस्तु को अक्षरों की श्रृंखला के रूप में आउटपुट विंडो में दिखाता है, और अंत में नई पंक्ति जोड़ता है।</div>.toString,
+    "वाक्य_पढ़ो" -> <div><strong>वाक्य_पढ़ो</strong>(संदेश) - आउटपुट विंडो में दिया गया संदेश दिखाता है और उपयोगकर्ता द्वारा लिखी गई पंक्ति पढ़ता है।</div>.toString,
+    "लगभग" -> <div><strong>लगभग</strong>(संख्या, अंक) - दी गई संख्या को दशमलव के बाद बताए गए अंकों तक पूर्णांकित करता है।</div>.toString,
+    "यादृच्छिक" -> <div><strong>यादृच्छिक</strong>(ऊपरी_सीमा) - 0 (शामिल) और ऊपरी सीमा (शामिल नहीं) के बीच एक यादृच्छिक पूर्णांक देता है।</div>.toString,
+    "यादृच्छिक_दशमलव_संख्या" -> <div><strong>यादृच्छिक_दशमलव_संख्या</strong>(ऊपरी_सीमा) - 0 (शामिल) और ऊपरी सीमा (शामिल नहीं) के बीच एक यादृच्छिक दशमलव संख्या देता है।</div>.toString,
+    "वेशभूषा_चुनो" -> <div><strong>वेशभूषा_चुनो</strong>(फाइल_का_नाम) - कछुए की वेशभूषा (यानी चित्र) को दी गई फ़ाइल के चित्र में बदलता है।</div>.toString,
+    "वेशभूषाएँ_चुनो" -> <div><strong>वेशभूषाएँ_चुनो</strong>(फाइल1, फाइल2, ...) - कछुए के लिए कई वेशभूषाएँ तय करता है, और कछुए की वेशभूषा को क्रम की पहली वेशभूषा पर सेट करता है। आप <tt>अगली_वेशभूषा()</tt> बुलाकर वेशभूषाएँ बदल सकते हैं। </div>.toString,
+    "अगली_वेशभूषा" -> <div><strong>अगली_वेशभूषा</strong>() - कछुए की वेशभूषा को <tt>वेशभूषाएँ_चुनो(...)</tt> में दिए गए क्रम की अगली वेशभूषा पर बदलता है।</div>.toString
   )
 }
