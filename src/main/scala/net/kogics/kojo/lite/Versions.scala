@@ -3,8 +3,8 @@ package net.kogics.kojo.lite
 object Versions {
   val KojoMajorVersion = "2.9"
   val KojoVersion = "2.9.36"
-  val KojoRevision = "r9"
-  val KojoBuildDate = "15 Dec 2026"
+  val KojoRevision = "r10"
+  val KojoBuildDate = "28 Dec 2026"
   val JavaVersion = {
     val jrv = System.getProperty("java.runtime.version")
     val arch = System.getProperty("os.arch")

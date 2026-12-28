@@ -55,8 +55,8 @@ val tTemplates = LinkedHashMap(
     "भरने_का_रंग()      " -> "भरने_का_रंग(${c}नीला)",
     "कलम_की_मोटाई()   " -> "कलम_की_मोटाई(${c}4)",
     "पृष्ठभूमि()     " -> "पृष्ठभूमि(${c}काला)",
-    "दिशा_सेव_करो()          " -> "दिशा_सेव_करो()",
-    "दिशा_पुनः_प्रयोग_करो()       " -> "दिशा_पुनः_प्रयोग_करो()",
+    "स्थान_दिशा_याद_रखो() " -> "स्थान_दिशा_याद_रखो()",
+    "स्थान_दिशा_वापस_लाओ()" -> "स्थान_दिशा_वापस_लाओ()",
     "दोहराओ() {...}      " -> """दोहराओ(${c}4) {
 }""",
     "परिभाषा       [निर्देश]  " -> """परिभाषा ${c}newcmd() {
@@ -70,46 +70,46 @@ val cfTemplates = LinkedHashMap(
     "दोहराओ_प्रत्येक [command]  " -> """दोहराओ_प्रत्येक(${c}1 to 5) { n =>
     पंक्ति_छापो(n)
 }""",
-    "if        [command]  " -> """if (${c}true) {
-    setPenColor(blue)
+    "if        [command]  " -> """यदि (${c}true) {
+    कलम_का_रंग(नीला)
 }""",
-    "if-else   [command]  " -> """if (${c}true) {
-    setPenColor(blue)
+    "if-else   [command]  " -> """यदि (${c}true) {
+    कलम_का_रंग(नीला)
 }
-else {
-    setPenColor(green)
+अन्यथा {
+    कलम_का_रंग(हरा)
 }""",
-    "if-else   [expr]     " -> """if (${c}true) 5 else 9""",
+    "if-else   [expr]     " -> """यदि (${c}true) 5 अन्यथा 9""",
     "for       [command]  " -> """for (i <- ${c}1 to 4) {
     पंक्ति_छापो(i)
 }""",
     "for       [expr]     " -> """for (${c}i <- 1 to 4) yield (2 * i)""",
-    "recursion [command]  " -> """def ${c}pattern(n: Int) {
-    if (n <= 10) {
-        forward(n)
+    "recursion [command]  " -> """परिभाषा ${c}pattern(n: पूर्णांक) {
+    यदि (n <= 10) {
+        आगे(n)
     }
-    else {
-        forward(n)
-        right(90)
+    अन्यथा {
+        आगे(n)
+        दाएँ(90)
         pattern(n-5)
     }
 }""",
-    "recursion [function] " -> """def ${c}factorial(n: Int): Int =
-    if (n == 0) 1 else n * factorial(n-1)"""
+    "recursion [function] " -> """परिभाषा ${c}factorial(n: पूर्णांक): पूर्णांक =
+    यदि (n == 0) 1 अन्यथा n * factorial(n-1)"""
 )
 
 val aTemplates = LinkedHashMap(
-    "val       [expr]     " -> "val x = ${c}10",
-    "def       [command]  " -> """def ${c}newcmd(n: Int) {
-    forward(50)
+    "val       [expr]     " -> "मान x = ${c}10",
+    "def       [command]  " -> """परिभाषा ${c}newcmd(n: पूर्णांक) {
+    आगे(50)
 }""",
-    "def       [function] " -> """def ${c}max(n1: Int, n2: Int) =
-        if (n1 > n2) n1 else n2"""
+    "def       [function] " -> """परिभाषा ${c}max(n1: पूर्णांक, n2: पूर्णांक) =
+        यदि (n1 > n2) n1 अन्यथा n2"""
 )
 
 val pTemplates = LinkedHashMap(
     "Picture              " -> """Picture {
-    ${c}forward(50)
+    ${c}आगे(50)
 }""",
     "picRow(pics)             " -> "picRow(${c}p, p)",
     "picCol(pics)             " -> "picCol(${c}p, p)",

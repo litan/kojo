@@ -59,10 +59,10 @@ package object hi {
     "chhipo" -> "छिपो()${cursor}",
 
     // शैली, दिशा और प्रकाश
-    "shaili_save_karo" -> "शैली_सेव_करो()${cursor}",
-    "shaili_punah_prayog_karo" -> "शैली_पुनः_प्रयोग_करो()${cursor}",
-    "disha_save_karo" -> "दिशा_सेव_करो()${cursor}",
-    "disha_punah_prayog_karo" -> "दिशा_पुनः_प्रयोग_करो()${cursor}",
+    "shaili_yaad_rakho" -> "शैली_याद_रखो()${cursor}",
+    "shaili_vapas_lao" -> "शैली_वापस_लाओ()${cursor}",
+    "sthaan_disha_yaad_rakho" -> "स्थान_दिशा_याद_रखो()${cursor}",
+    "sthaan_disha_vapas_lao" -> "स्थान_दिशा_वापस_लाओ()${cursor}",
     "prakash_chalu_karo" -> "प्रकाश_चालू_करो()${cursor}",
     "prakash_band_karo" -> "प्रकाश_बंद_करो()${cursor}",
 

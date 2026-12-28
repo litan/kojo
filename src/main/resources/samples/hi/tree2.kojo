@@ -1,4 +1,5 @@
-cleari()
+पोंछो()
+छिपो()
 
 परिभाषा एक_शाखा = penColor(काला) -> Picture.fromVertexShape { s =>
     import s._
@@ -23,5 +24,5 @@ cleari()
 
 परिभाषा lightBlue = cm.rgb(172, 212, 250)
 
-setBackground(cm.linearGradient(0, -100, brown, 0, 100, lightBlue))
+पृष्ठभूमि(cm.linearGradient(0, -100, भूरा, 0, 100, lightBlue))
 drawCentered(शाखा (1, 8))

@@ -6,7 +6,7 @@
     }
 }
 
-परिभाषा शाखा = scale(0.13, 1) * penColor(noColor) * fillColor(काला) -> S
+परिभाषा शाखा = scale(0.13, 1) * penColor(कोई_रंग_नहीं) * fillColor(काला) -> S
 
 पोंछो()
 पृष्ठभूमि(Color(255, 170, 29))

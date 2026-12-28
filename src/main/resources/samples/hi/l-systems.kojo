@@ -1,4 +1,4 @@
-case class LSystem(axiom: String, कोण: दशमलव_संख्या, len: Int = 100, sf: दशमलव_संख्या = 0.6)(rules: PartialFunction[Char, String]) {
+case class LSystem(axiom: अक्षरों_की_श्रृंखला, कोण: दशमलव_संख्या, len: पूर्णांक = 100, sf: दशमलव_संख्या = 0.6)(rules: PartialFunction[Char, अक्षरों_की_श्रृंखला]) {
     चर currVal = axiom
     चर currGen = 0
     परिभाषा evolve() {
@@ -27,8 +27,8 @@ case class LSystem(axiom: String, कोण: दशमलव_संख्या,
                 case 'F' => आगे(len)
                 case 'f' => आगे(len)
                 case 'G' => कलम_ऊपर(); आगे(len); कलम_नीचे()
-                case '[' => savePosHe()
-                case ']' => restorePosHe()
+                case '[' => स्थान_दिशा_याद_रखो()
+                case ']' => स्थान_दिशा_वापस_लाओ()
                 case '+' => दाएँ(कोण)
                 case '-' => बाएँ(कोण)
                 case n if isDigit(n) => genNum.append(n)
