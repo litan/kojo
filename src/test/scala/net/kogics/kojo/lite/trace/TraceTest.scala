@@ -436,4 +436,33 @@ stepAndHop()
 
     context.assertIsSatisfied()
   }
+
+  @Test
+  def batchSegmentsTest: Unit = {
+    val p0 = new Point2D.Double(0, 0)
+    val p1 = new Point2D.Double(0, 50)
+    val p2 = new Point2D.Double(50, 50)
+    val p3 = new Point2D.Double(50, 100)
+    val p4 = new Point2D.Double(100, 100)
+    val pJump = new Point2D.Double(200, 200)
+    val pEnd = new Point2D.Double(200, 250)
+
+    val segments = Vector(
+      TraceSegment(p0, p1, isHop = false),
+      TraceSegment(p1, p2, isHop = false),
+      TraceSegment(p2, p3, isHop = true),
+      TraceSegment(p3, p4, isHop = true),
+      TraceSegment(pJump, pEnd, isHop = true)
+    )
+
+    TraceSegment.batch(segments) should be(
+      Vector(
+        TraceRun(Vector(p0, p1, p2), isHop = false),
+        TraceRun(Vector(p2, p3, p4), isHop = true),
+        TraceRun(Vector(pJump, pEnd), isHop = true)
+      )
+    )
+
+    TraceSegment.batch(Vector.empty) should be(Vector.empty)
+  }
 }

@@ -98,6 +98,7 @@ trait KojoCtx {
   def showAppWaitCursor(): Unit
   def hideAppWaitCursor(): Unit
   def picLine(p1: Point2D.Double, p2: Point2D.Double): Picture
+  def picPolyLine(pts: Seq[Point2D.Double]): Picture
   def repaintCanvas(): Unit
   def screenDpiFontDelta: Int
   def baseFontSize: Int

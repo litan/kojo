@@ -98,6 +98,7 @@ class NoOpKojoCtx extends core.KojoCtx {
   def showAppWaitCursor(): Unit = {}
   def hideAppWaitCursor(): Unit = {}
   def picLine(p1: Point2D.Double, p2: Point2D.Double): Picture = null
+  def picPolyLine(pts: Seq[Point2D.Double]): Picture = null
   def repaintCanvas(): Unit = {}
   def appProperty(key: String): Option[String] = None
   def screenDpiFontDelta: Int = 0

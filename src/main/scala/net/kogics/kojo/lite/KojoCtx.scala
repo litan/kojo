@@ -451,6 +451,19 @@ class KojoCtx(val subKojo: Boolean) extends core.KojoCtx {
     }
   }
 
+  def picPolyLine(pts: Seq[Point2D.Double]): Picture = {
+    implicit val canvas = topcs.dch.dc
+    picture.Pic { t =>
+      if (pts.nonEmpty) {
+        val head = pts.head
+        t.setPosition(head.x, head.y)
+        pts.tail.foreach { p =>
+          t.moveTo(p.x, p.y)
+        }
+      }
+    }
+  }
+
   def repaintCanvas(): Unit = {
     topcs.dch.dc.repaint()
   }

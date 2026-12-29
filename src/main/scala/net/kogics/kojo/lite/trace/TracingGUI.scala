@@ -161,13 +161,13 @@ class TracingGUI(scriptEditor: ScriptEditor, kojoCtx: core.KojoCtx) {
               if (subLines.size > 0) {
                 if (subLines.size < 375) {
                   val picCol = new ArrayBuffer[Picture]
-                  subLines.foreach { seg =>
-                    val marker = if (seg.isHop) {
-                      picture.stroke(hopColor) * picture.strokeWidth(14) -> kojoCtx.picLine(seg.p1, seg.p2)
+                  TraceSegment.batch(subLines).foreach { run =>
+                    val marker = if (run.isHop) {
+                      picture.stroke(hopColor) * picture.strokeWidth(14) -> kojoCtx.picPolyLine(run.points)
                     }
                     else {
-                      val pic1 = picture.stroke(Color.black) * picture.strokeWidth(10) -> kojoCtx.picLine(seg.p1, seg.p2)
-                      val pic2 = picture.stroke(Color.yellow) * picture.strokeWidth(4) -> kojoCtx.picLine(seg.p1, seg.p2)
+                      val pic1 = picture.stroke(Color.black) * picture.strokeWidth(10) -> kojoCtx.picPolyLine(run.points)
+                      val pic2 = picture.stroke(Color.yellow) * picture.strokeWidth(4) -> kojoCtx.picPolyLine(run.points)
                       GPics(pic1, pic2)
                     }
                     picCol += marker

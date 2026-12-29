@@ -24,8 +24,38 @@ import com.sun.jdi.LocalVariable
 import com.sun.jdi.StackFrame
 import net.kogics.kojo.core.Picture
 import net.kogics.kojo.lite.Theme
+import net.kogics.kojo.util.Utils
 
 case class TraceSegment(p1: Point2D.Double, p2: Point2D.Double, isHop: Boolean)
+case class TraceRun(points: Vector[Point2D.Double], isHop: Boolean)
+
+object TraceSegment {
+  private def samePoint(a: Point2D.Double, b: Point2D.Double): Boolean =
+    Utils.doublesEqual(a.x, b.x, 0.001) && Utils.doublesEqual(a.y, b.y, 0.001)
+
+  def batch(segments: Seq[TraceSegment]): Vector[TraceRun] = {
+    val runs = Vector.newBuilder[TraceRun]
+    var currPts: ArrayBuffer[Point2D.Double] = null
+    var currIsHop = false
+
+    segments.foreach { seg =>
+      if (currPts != null && currIsHop == seg.isHop && samePoint(currPts.last, seg.p1)) {
+        currPts += seg.p2
+      }
+      else {
+        if (currPts != null) {
+          runs += TraceRun(currPts.toVector, currIsHop)
+        }
+        currPts = ArrayBuffer(seg.p1, seg.p2)
+        currIsHop = seg.isHop
+      }
+    }
+    if (currPts != null) {
+      runs += TraceRun(currPts.toVector, currIsHop)
+    }
+    runs.result()
+  }
+}
 
 class MethodEvent {
   @volatile var methodName: String = _
