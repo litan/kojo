@@ -25,6 +25,8 @@ import com.sun.jdi.StackFrame
 import net.kogics.kojo.core.Picture
 import net.kogics.kojo.lite.Theme
 
+case class TraceSegment(p1: Point2D.Double, p2: Point2D.Double, isHop: Boolean)
+
 class MethodEvent {
   @volatile var methodName: String = _
   @volatile var rawName: String = _
@@ -44,6 +46,7 @@ class MethodEvent {
   @volatile var callerLine: String = _
   @volatile var subcalls = Vector[MethodEvent]()
   @volatile var turtlePoints: Option[(Point2D.Double, Point2D.Double)] = None
+  @volatile var turtleHop: Option[(Point2D.Double, Point2D.Double)] = None
   @volatile var turtleTurn: Option[(Point2D.Double, Double, Double)] = None
   @volatile var picture: Option[Picture] = None
   val uiElems = new ArrayBuffer[JComponent](2)
@@ -108,6 +111,18 @@ Caller Source Line: $callerLine
   lazy val level: Int = parent match {
     case None    => 0
     case Some(p) => p.level + 1
+  }
+
+  def subSegments: Vector[TraceSegment] = {
+    val nodeSeq = turtlePoints match {
+      case Some((p1, p2)) => Vector(TraceSegment(p1, p2, isHop = false))
+      case None =>
+        turtleHop match {
+          case Some((p1, p2)) => Vector(TraceSegment(p1, p2, isHop = true))
+          case None           => Vector.empty
+        }
+    }
+    nodeSeq ++ subcalls.flatMap(_.subSegments)
   }
 
   def hasVisibleSubcall = {

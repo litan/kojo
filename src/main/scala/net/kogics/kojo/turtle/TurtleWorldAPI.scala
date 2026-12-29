@@ -173,5 +173,6 @@ class TurtleWorldAPI(turtle0: => core.Turtle) extends TurtleMover {
     val medieval1 = "/media/music-loops/Medieval1.mp3"
   }
   def lastLine = turtle0.lastLine
+  def lastHop = turtle0.lastHop
   def lastTurn = turtle0.lastTurn
 }

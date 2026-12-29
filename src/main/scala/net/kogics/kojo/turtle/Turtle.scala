@@ -163,6 +163,8 @@ class Turtle(
 
     pen = DownPen
     pen.init()
+    _lastLine = false
+    _lastHop = false
     resetRotation()
 
     if (hidden) {
@@ -197,10 +199,17 @@ class Turtle(
   private def currStyle = Style(pen.getColor, pen.getThickness, pen.getFillColor, pen.getFont, pen == DownPen)
 
   var _lastLine = false
+  private var _lastHop = false
+  private var _hopX0, _hopY0, _hopX1, _hopY1: Double = 0.0
   private var _oldTheta: Double = Double.NaN
 
   def lastLine: Option[(Point2D.Double, Point2D.Double)] = Utils.runInSwingThreadAndWait {
     if (_lastLine) penPaths.last.lastLine else None
+  }
+
+  def lastHop: Option[(Point2D.Double, Point2D.Double)] = Utils.runInSwingThreadAndWait {
+    if (_lastHop) Some((new Point2D.Double(_hopX0, _hopY0), new Point2D.Double(_hopX1, _hopY1)))
+    else None
   }
 
   def lastTurn: Option[(Point2D.Double, Double, Double)] = Utils.runInSwingThreadAndWait {
@@ -212,15 +221,27 @@ class Turtle(
     new Point2D.Double(p1._1, p1._2)
   }
 
-  private def endForwardMove(pf: Point2D.Double): Unit = {
+  private def endForwardMove(p0x: Double, p0y: Double, pf: Point2D.Double): Unit = {
     pen.endMove(pf.x, pf.y)
+    if (_lastLine) {
+      _lastHop = false
+    }
+    else {
+      _lastHop = true
+      _hopX0 = p0x
+      _hopY0 = p0y
+      _hopX1 = pf.x
+      _hopY1 = pf.y
+    }
     changePos(pf.x, pf.y)
     turtle.repaint()
   }
 
   // to be called on swing thread
   private def forwardNoAnim(n: Double): Unit = {
-    endForwardMove(pointAfterForward(n))
+    val p0x = _positionX
+    val p0y = _positionY
+    endForwardMove(p0x, p0y, pointAfterForward(n))
   }
 
   def forward(n: Double): Unit = {
@@ -269,12 +290,12 @@ class Turtle(
           override def activityFinished(activity: PActivity): Unit = {
             if (stopped) {
               val cpos = turtle.getOffset
-              endForwardMove(cpos.asInstanceOf[Point2D.Double])
+              endForwardMove(p0x, p0y, cpos.asInstanceOf[Point2D.Double])
               endAnim()
               latch.countDown()
             }
             else {
-              endForwardMove(pf)
+              endForwardMove(p0x, p0y, pf)
               endAnim()
               latch.countDown()
             }

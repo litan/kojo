@@ -119,6 +119,7 @@ trait TurtleMover extends RichTurtleCommands with VertexShapeSupport {
   def perimeter: Double
   def area: Double
   def lastLine: Option[(Point2D.Double, Point2D.Double)]
+  def lastHop: Option[(Point2D.Double, Point2D.Double)]
   def lastTurn: Option[(Point2D.Double, Double, Double)]
 
   def shapeDone(path: GeneralPath): Unit = {

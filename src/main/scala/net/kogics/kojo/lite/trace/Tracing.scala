@@ -739,7 +739,13 @@ that is not supported under Tracing.
 
     def traceForward(me2: MethodEvent, step: Double): Unit = {
       turtle.forward(step)
-      me2.turtlePoints = turtle.lastLine
+      val line = turtle.lastLine
+      if (line.isDefined) {
+        me2.turtlePoints = line
+      }
+      else {
+        me2.turtleHop = turtle.lastHop
+      }
     }
 
     def traceMoveTo(me2: MethodEvent, x: Double, y: Double): Unit = {

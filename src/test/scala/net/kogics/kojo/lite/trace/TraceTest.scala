@@ -4,6 +4,7 @@ package lite.trace
 import java.awt.Color
 import java.awt.Font
 import java.awt.Point
+import java.awt.geom.Point2D
 
 import scala.Vector
 
@@ -104,6 +105,7 @@ right()
       oneOf(mockTurtle).turn(-90.0)
 
       allowing(mockTurtle).lastLine; will(returnValue(None))
+      allowing(mockTurtle).lastHop; will(returnValue(None))
       allowing(mockTurtle).lastTurn; will(returnValue(None))
     })
 
@@ -145,6 +147,7 @@ area
       oneOf(mockTurtle).turn(-90.0)
 
       allowing(mockTurtle).lastLine; will(returnValue(None))
+      allowing(mockTurtle).lastHop; will(returnValue(None))
       allowing(mockTurtle).lastTurn; will(returnValue(None))
     })
 
@@ -228,6 +231,7 @@ perimeter
       oneOf(mockTurtle).turn(-180.0)
 
       allowing(mockTurtle).lastLine; will(returnValue(None))
+      allowing(mockTurtle).lastHop; will(returnValue(None))
       allowing(mockTurtle).lastTurn; will(returnValue(None))
     })
 
@@ -312,6 +316,7 @@ style
       oneOf(mockTurtle).setPenFont(new Font(x, y, z))
 
       allowing(mockTurtle).lastLine; will(returnValue(None))
+      allowing(mockTurtle).lastHop; will(returnValue(None))
       allowing(mockTurtle).lastTurn; will(returnValue(None))
     })
 
@@ -346,6 +351,7 @@ scaleCostume(0.5)
       oneOf(mockTurtle).nextCostume()
       oneOf(mockTurtle).scaleCostume(0.5)
       allowing(mockTurtle).lastLine; will(returnValue(None))
+      allowing(mockTurtle).lastHop; will(returnValue(None))
       allowing(mockTurtle).lastTurn; will(returnValue(None))
     })
 
@@ -358,6 +364,75 @@ scaleCostume(0.5)
     tracer.realTrace(code)
     startEvents.size should be(11)
     endEvents.size should be(6)
+
+    context.assertIsSatisfied()
+  }
+
+  @Test
+  def hopTraceTest: Unit = {
+    val code = """clear()
+def stepAndHop() {
+  forward(50)
+  hop(30)
+  penUp()
+  forward(-30)
+  penDown()
+  forward(50)
+}
+stepAndHop()
+"""
+    val p0 = new Point2D.Double(0, 0)
+    val p1 = new Point2D.Double(0, 50)
+    val p2 = new Point2D.Double(0, 80)
+    val p3 = new Point2D.Double(0, 50)
+    val p4 = new Point2D.Double(0, 100)
+
+    val seq = context.sequence("moves")
+
+    context.checking(new Expectations {
+      oneOf(mockTurtle).forward(50.0); inSequence(seq)
+      oneOf(mockTurtle).lastLine; inSequence(seq); will(returnValue(Some((p0, p1))))
+
+      // hop(30)
+      oneOf(mockTurtle).penUp(); inSequence(seq)
+      oneOf(mockTurtle).forward(30.0); inSequence(seq)
+      oneOf(mockTurtle).lastLine; inSequence(seq); will(returnValue(None))
+      oneOf(mockTurtle).lastHop; inSequence(seq); will(returnValue(Some((p1, p2))))
+      oneOf(mockTurtle).penDown(); inSequence(seq)
+
+      // penUp(); forward(-30); penDown()
+      oneOf(mockTurtle).penUp(); inSequence(seq)
+      oneOf(mockTurtle).forward(-30.0); inSequence(seq)
+      oneOf(mockTurtle).lastLine; inSequence(seq); will(returnValue(None))
+      oneOf(mockTurtle).lastHop; inSequence(seq); will(returnValue(Some((p2, p3))))
+      oneOf(mockTurtle).penDown(); inSequence(seq)
+
+      oneOf(mockTurtle).forward(50.0); inSequence(seq)
+      oneOf(mockTurtle).lastLine; inSequence(seq); will(returnValue(Some((p3, p4))))
+
+      allowing(mockTurtle).lastTurn; will(returnValue(None))
+    })
+
+    context.checking(new Expectations {
+      oneOf(builtins).random(1000); will(returnValue(300))
+      allowing(builtins).TSCanvas; will(returnValue(TSCanvas))
+      allowing(builtins).Tw; will(returnValue(Tw))
+    })
+
+    tracer.realTrace(code)
+
+    val fnEvt = startEvents.find(_.methodName == "stepAndHop").get
+    fnEvt.subSegments should be(
+      Vector(
+        TraceSegment(p0, p1, isHop = false),
+        TraceSegment(p1, p2, isHop = true),
+        TraceSegment(p2, p3, isHop = true),
+        TraceSegment(p3, p4, isHop = false)
+      )
+    )
+
+    val hopEvt = startEvents.find(_.methodName == "hop").get
+    hopEvt.subSegments should be(Vector(TraceSegment(p1, p2, isHop = true)))
 
     context.assertIsSatisfied()
   }
