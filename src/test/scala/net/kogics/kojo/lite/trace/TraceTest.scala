@@ -465,4 +465,45 @@ stepAndHop()
 
     TraceSegment.batch(Vector.empty) should be(Vector.empty)
   }
+
+  @Test
+  def chevronsTest: Unit = {
+    // Single straight forward move north: 1 chevron at 65% pointing +y
+    val fwdRun = TraceRun(Vector(new Point2D.Double(0, 0), new Point2D.Double(0, 100)), isHop = false)
+    val fwdChs = TraceSegment.chevrons(fwdRun)
+    fwdChs.size should be(1)
+    fwdChs(0).tip.x should be(0.0 +- 0.001)
+    fwdChs(0).tip.y should be(65.0 +- 0.001)
+    fwdChs(0).left.y should be < fwdChs(0).tip.y
+    fwdChs(0).right.y should be < fwdChs(0).tip.y
+
+    // Reverse hop south over the same line: 1 chevron at 35% pointing -y (non-overlapping)
+    val hopRun = TraceRun(Vector(new Point2D.Double(0, 100), new Point2D.Double(0, 0)), isHop = true)
+    val hopChs = TraceSegment.chevrons(hopRun)
+    hopChs.size should be(1)
+    hopChs(0).tip.x should be(0.0 +- 0.001)
+    hopChs(0).tip.y should be(35.0 +- 0.001)
+    hopChs(0).left.y should be > hopChs(0).tip.y
+    hopChs(0).right.y should be > hopChs(0).tip.y
+
+    // Very short move (like dot): no chevron
+    val dotRun = TraceRun(Vector(new Point2D.Double(0, 0), new Point2D.Double(0, 0.01)), isHop = false)
+    TraceSegment.chevrons(dotRun) should be(Vector.empty)
+
+    // Quarter circle arc of radius 100 (90 tiny 1-degree chords, total length ~157): 1 chevron
+    val arcPts = (0 to 90).map { deg =>
+      val rad = math.toRadians(deg)
+      new Point2D.Double(100.0 * math.cos(rad), 100.0 * math.sin(rad))
+    }.toVector
+    val arcChs = TraceSegment.chevrons(TraceRun(arcPts, isHop = false))
+    arcChs.size should be(1)
+
+    // Full circle of radius 100 (360 tiny chords, total length ~628): 3 evenly spaced chevrons
+    val circlePts = (0 to 360).map { deg =>
+      val rad = math.toRadians(deg)
+      new Point2D.Double(100.0 * math.cos(rad), 100.0 * math.sin(rad))
+    }.toVector
+    val circleChs = TraceSegment.chevrons(TraceRun(circlePts, isHop = false))
+    circleChs.size should be(3)
+  }
 }

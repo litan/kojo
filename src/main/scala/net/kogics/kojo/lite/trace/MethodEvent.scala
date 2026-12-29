@@ -28,8 +28,16 @@ import net.kogics.kojo.util.Utils
 
 case class TraceSegment(p1: Point2D.Double, p2: Point2D.Double, isHop: Boolean)
 case class TraceRun(points: Vector[Point2D.Double], isHop: Boolean)
+case class TraceChevron(left: Point2D.Double, tip: Point2D.Double, right: Point2D.Double) {
+  def points: Vector[Point2D.Double] = Vector(left, tip, right)
+}
 
 object TraceSegment {
+  val MinChevronLen = 20.0
+  val CurveChevronSpacing = 180.0
+  val SingleCurveMaxLen = 250.0
+  val ChevronFrac = 0.65
+
   private def samePoint(a: Point2D.Double, b: Point2D.Double): Boolean =
     Utils.doublesEqual(a.x, b.x, 0.001) && Utils.doublesEqual(a.y, b.y, 0.001)
 
@@ -54,6 +62,90 @@ object TraceSegment {
       runs += TraceRun(currPts.toVector, currIsHop)
     }
     runs.result()
+  }
+
+  private def makeChevron(
+      tipX: Double,
+      tipY: Double,
+      ux: Double,
+      uy: Double,
+      backLen: Double,
+      wingSpread: Double
+  ): TraceChevron = {
+    val baseX = tipX - ux * backLen
+    val baseY = tipY - uy * backLen
+    TraceChevron(
+      left = new Point2D.Double(baseX - uy * wingSpread, baseY + ux * wingSpread),
+      tip = new Point2D.Double(tipX, tipY),
+      right = new Point2D.Double(baseX + uy * wingSpread, baseY - ux * wingSpread)
+    )
+  }
+
+  def chevrons(run: TraceRun): Vector[TraceChevron] = {
+    val pts = run.points
+    if (pts.size < 2) return Vector.empty
+
+    val (backLen, wingSpread) = if (run.isHop) (12.0, 10.0) else (11.0, 9.0)
+    val result = Vector.newBuilder[TraceChevron]
+    val shortRun = new ArrayBuffer[(Point2D.Double, Point2D.Double, Double)]
+    var shortRunLen = 0.0
+
+    def flushShortRun(): Unit = {
+      if (shortRunLen >= MinChevronLen) {
+        val targets =
+          if (shortRunLen <= SingleCurveMaxLen) Seq(shortRunLen * ChevronFrac)
+          else {
+            val count = math.max(1, (shortRunLen / CurveChevronSpacing).round.toInt)
+            val step = shortRunLen / count
+            (0 until count).map(i => (i + ChevronFrac) * step)
+          }
+
+        var idx = 0
+        var acc = 0.0
+        targets.foreach { targetDist =>
+          while (idx < shortRun.size - 1 && acc + shortRun(idx)._3 < targetDist) {
+            acc += shortRun(idx)._3
+            idx += 1
+          }
+          val (a, b, segLen) = shortRun(idx)
+          if (segLen > 1e-6) {
+            val frac = math.max(0.0, math.min(1.0, (targetDist - acc) / segLen))
+            val tipX = a.x + (b.x - a.x) * frac
+            val tipY = a.y + (b.y - a.y) * frac
+            val ux = (b.x - a.x) / segLen
+            val uy = (b.y - a.y) / segLen
+            result += makeChevron(tipX, tipY, ux, uy, backLen, wingSpread)
+          }
+        }
+      }
+      shortRun.clear()
+      shortRunLen = 0.0
+    }
+
+    var i = 0
+    while (i < pts.size - 1) {
+      val a = pts(i)
+      val b = pts(i + 1)
+      val dx = b.x - a.x
+      val dy = b.y - a.y
+      val len = math.hypot(dx, dy)
+      if (len >= MinChevronLen) {
+        flushShortRun()
+        val ux = dx / len
+        val uy = dy / len
+        val tipX = a.x + dx * ChevronFrac
+        val tipY = a.y + dy * ChevronFrac
+        result += makeChevron(tipX, tipY, ux, uy, backLen, wingSpread)
+      }
+      else if (len > 1e-6) {
+        shortRun += ((a, b, len))
+        shortRunLen += len
+      }
+      i += 1
+    }
+    flushShortRun()
+
+    result.result()
   }
 }
 

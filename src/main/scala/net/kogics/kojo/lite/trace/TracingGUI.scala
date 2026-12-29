@@ -58,6 +58,7 @@ class TracingGUI(scriptEditor: ScriptEditor, kojoCtx: core.KojoCtx) {
   @volatile var currUiElems = new ArrayBuffer[JComponent](0)
   val markingClr = new GradientPaint(0, 0, Color.black, 5, 5, Color.yellow, true)
   val hopColor = new Color(0, 120, 255, 115)
+  val hopArrowColor = new Color(0, 80, 220, 190)
   @volatile var eventDesc: JTextArea = _
   var eventHolder: JSplitPane = _
   val highlightColor = Theme.currentTheme.tracingHighlightColor
@@ -162,13 +163,36 @@ class TracingGUI(scriptEditor: ScriptEditor, kojoCtx: core.KojoCtx) {
                 if (subLines.size < 375) {
                   val picCol = new ArrayBuffer[Picture]
                   TraceSegment.batch(subLines).foreach { run =>
+                    val chevrons = TraceSegment.chevrons(run)
                     val marker = if (run.isHop) {
-                      picture.stroke(hopColor) * picture.strokeWidth(14) -> kojoCtx.picPolyLine(run.points)
+                      val linePic = picture.stroke(hopColor) * picture.strokeWidth(14) -> kojoCtx.picPolyLine(run.points)
+                      if (chevrons.isEmpty) {
+                        linePic
+                      }
+                      else {
+                        val arrowPics = chevrons.map { ch =>
+                          picture.stroke(hopArrowColor) * picture.strokeWidth(4) -> kojoCtx.picPolyLine(ch.points)
+                        }
+                        GPics(linePic +: arrowPics)
+                      }
                     }
                     else {
-                      val pic1 = picture.stroke(Color.black) * picture.strokeWidth(10) -> kojoCtx.picPolyLine(run.points)
-                      val pic2 = picture.stroke(Color.yellow) * picture.strokeWidth(4) -> kojoCtx.picPolyLine(run.points)
-                      GPics(pic1, pic2)
+                      val blackLine =
+                        picture.stroke(Color.black) * picture.strokeWidth(10) -> kojoCtx.picPolyLine(run.points)
+                      val yellowLine =
+                        picture.stroke(Color.yellow) * picture.strokeWidth(4) -> kojoCtx.picPolyLine(run.points)
+                      if (chevrons.isEmpty) {
+                        GPics(blackLine, yellowLine)
+                      }
+                      else {
+                        val blackArrows = chevrons.map { ch =>
+                          picture.stroke(Color.black) * picture.strokeWidth(7) -> kojoCtx.picPolyLine(ch.points)
+                        }
+                        val yellowArrows = chevrons.map { ch =>
+                          picture.stroke(Color.yellow) * picture.strokeWidth(3) -> kojoCtx.picPolyLine(ch.points)
+                        }
+                        GPics((blackLine +: blackArrows) ++ (yellowLine +: yellowArrows))
+                      }
                     }
                     picCol += marker
                   }
