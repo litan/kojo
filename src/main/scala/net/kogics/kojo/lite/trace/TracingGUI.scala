@@ -28,8 +28,6 @@ import javax.swing.JButton
 import javax.swing.JComponent
 import javax.swing.JPanel
 import javax.swing.JScrollPane
-import javax.swing.JSplitPane
-import javax.swing.JTextArea
 import javax.swing.SwingConstants
 
 import scala.collection.mutable.ArrayBuffer
@@ -59,16 +57,20 @@ class TracingGUI(scriptEditor: ScriptEditor, kojoCtx: core.KojoCtx) {
   val markingClr = new GradientPaint(0, 0, Color.black, 5, 5, Color.yellow, true)
   val hopColor = new Color(0, 120, 255, 115)
   val hopArrowColor = new Color(0, 80, 220, 190)
-  @volatile var eventDesc: JTextArea = _
-  var eventHolder: JSplitPane = _
+  val turnOldRayColor = new Color(90, 90, 90, 175)
+  val turnArcColor = new Color(235, 95, 0, 235)
+  val turnWedgeColor = new Color(255, 140, 0, 50)
+  var eventHolder: JScrollPane = _
   val highlightColor = Theme.currentTheme.tracingHighlightColor
 
   traceHolder.addCDockableStateListener(new CDockableStateListener {
     def visibilityChanged(dockable: CDockable): Unit = {
       if (!dockable.isVisible) {
         events.removeAll()
-        traceHolder.remove(eventHolder)
-        eventHolder = null
+        if (eventHolder != null) {
+          traceHolder.remove(eventHolder)
+          eventHolder = null
+        }
       }
     }
     def extendedModeChanged(dockable: CDockable, mode: ExtendedMode): Unit = {}
@@ -76,18 +78,12 @@ class TracingGUI(scriptEditor: ScriptEditor, kojoCtx: core.KojoCtx) {
 
   def reset() = Utils.runInSwingThread {
     events.removeAll()
-    eventDesc = new JTextArea("Click on an Event to see its details.")
-    eventDesc.setEditable(false)
-    eventDesc.setLineWrap(true)
-    eventDesc.setWrapStyleWord(true)
 
     if (eventHolder != null) {
       traceHolder.remove(eventHolder)
     }
 
-    eventHolder = new JSplitPane(JSplitPane.VERTICAL_SPLIT, new JScrollPane(events), new JScrollPane(eventDesc))
-    eventHolder.setDividerLocation(500)
-    eventHolder.setOneTouchExpandable(true)
+    eventHolder = new JScrollPane(events)
 
     traceHolder.add(eventHolder)
     kojoCtx.makeTraceWindowVisible(traceHolder)
@@ -102,25 +98,11 @@ class TracingGUI(scriptEditor: ScriptEditor, kojoCtx: core.KojoCtx) {
   }
 
   private def addEvent(me: MethodEvent): Unit = {
-    @annotation.nowarn
-    def meSubTurns(me: MethodEvent): Seq[(Point2D.Double, Double, Double)] = {
-      def nodeSeq = me.turtleTurn match {
-        case Some(tt) => Vector(tt)
-        case None     => Vector()
-      }
-
-      me.subcalls match {
-        case Seq()   => nodeSeq
-        case x +: xs => nodeSeq ++ meSubTurns(x) ++ (xs.flatMap(meSubTurns))
-      }
-    }
-
     def mePictures(me: MethodEvent): Vector[Picture] = me.picture match {
       case Some(p) => Vector(p)
       case None    => me.subcalls.flatMap { mePictures(_) }
     }
 
-    val meDesc = me.toString
     val uiLevel = me.level
     val ended = me.ended
     val taText = if (ended) me.exit(uiLevel) else me.entry(uiLevel)
@@ -134,10 +116,6 @@ class TracingGUI(scriptEditor: ScriptEditor, kojoCtx: core.KojoCtx) {
 
         addMouseListener(new MouseAdapter {
           override def mousePressed(e: MouseEvent): Unit = {
-            eventDesc.setText(meDesc)
-            Utils.runLaterInSwingThread {
-              Utils.scrollToOffset(0, eventDesc)
-            }
             if (ended && me.sourceName == "scripteditor" && lineNum > 0) {
               scriptEditor.markTraceLine(lineNum)
             }
@@ -239,30 +217,29 @@ class TracingGUI(scriptEditor: ScriptEditor, kojoCtx: core.KojoCtx) {
                 }
               }
               else {
-                val subTurns = meSubTurns(me)
-                def turnPic(turn: (Point2D.Double, Double, Double)) = {
-                  val pos = turn._1; val oldTheta = turn._2; val newTheta = turn._3
-                  val arm11 = picture.stroke(Color.black) * picture.strokeWidth(10) * picture.rotp(
-                    Utils.rad2degrees(oldTheta),
-                    pos.x,
-                    pos.y
-                  ) -> kojoCtx.picLine(pos, new Point2D.Double(pos.x + 25, pos.y))
-                  val arm12 = picture.stroke(Color.yellow) * picture.strokeWidth(4) * picture.rotp(
-                    Utils.rad2degrees(oldTheta),
-                    pos.x,
-                    pos.y
-                  ) -> kojoCtx.picLine(pos, new Point2D.Double(pos.x + 25, pos.y))
-                  val arm21 = picture.stroke(Color.yellow) * picture.strokeWidth(10) * picture.rotp(
-                    Utils.rad2degrees(newTheta),
-                    pos.x,
-                    pos.y
-                  ) -> kojoCtx.picLine(pos, new Point2D.Double(pos.x + 25, pos.y))
-                  val arm22 = picture.stroke(Color.black) * picture.strokeWidth(4) * picture.rotp(
-                    Utils.rad2degrees(newTheta),
-                    pos.x,
-                    pos.y
-                  ) -> kojoCtx.picLine(pos, new Point2D.Double(pos.x + 25, pos.y))
-                  picture.strokeWidth(5) -> GPics(arm11, arm12, arm21, arm22)
+                val subTurns = me.subTurns
+                def turnPic(turn: TraceTurn): Picture = {
+                  val geom = TraceTurn.geometry(turn)
+                  val pics = new ArrayBuffer[Picture]
+                  if (geom.wedgePoints.nonEmpty) {
+                    pics += (picture.fill(turnWedgeColor) * picture.stroke(null) -> kojoCtx.picPolyLine(
+                      geom.wedgePoints
+                    ))
+                  }
+                  pics += (picture.stroke(turnOldRayColor) * picture.strokeWidth(4) -> kojoCtx.picPolyLine(
+                    geom.oldRay
+                  ))
+                  pics += (picture.stroke(Color.black) * picture.strokeWidth(8) -> kojoCtx.picPolyLine(geom.newRay))
+                  pics += (picture.stroke(Color.yellow) * picture.strokeWidth(3.5) -> kojoCtx.picPolyLine(geom.newRay))
+                  if (geom.arcPoints.nonEmpty) {
+                    pics += (picture.stroke(turnArcColor) * picture.strokeWidth(3.5) -> kojoCtx.picPolyLine(
+                      geom.arcPoints
+                    ))
+                  }
+                  geom.arrow.foreach { ch =>
+                    pics += (picture.stroke(turnArcColor) * picture.strokeWidth(3.5) -> kojoCtx.picPolyLine(ch.points))
+                  }
+                  GPics(pics.toList)
                 }
                 if (subTurns.size > 0) {
                   val picCol = new ArrayBuffer[Picture]

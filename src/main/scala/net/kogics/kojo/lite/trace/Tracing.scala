@@ -827,14 +827,18 @@ that is not supported under Tracing.
         if (localArgs.length == 1) {
           val angle = stkfrm.getValue(localArgs(0)).toString.toDouble
           turtle.turn(angle)
-          me.turtleTurn = turtle.lastTurn
+          me.turtleTurn = turtle.lastTurn.map { case (pos, oldTheta, newTheta) =>
+            TraceTurn(pos, oldTheta, newTheta, angle)
+          }
         }
       case "towards" =>
         if (localArgs.length == 2) {
           val x = stkfrm.getValue(localArgs(0)).asInstanceOf[DoubleValue].value
           val y = stkfrm.getValue(localArgs(1)).asInstanceOf[DoubleValue].value
           turtle.towards(x, y)
-          me.turtleTurn = turtle.lastTurn
+          me.turtleTurn = turtle.lastTurn.map { case (pos, oldTheta, newTheta) =>
+            TraceTurn(pos, oldTheta, newTheta, TraceTurn.normalizedDeltaDeg(oldTheta, newTheta))
+          }
         }
       case "jumpTo" =>
         if (localArgs.length == 2) {

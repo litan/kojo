@@ -31,6 +31,83 @@ case class TraceRun(points: Vector[Point2D.Double], isHop: Boolean)
 case class TraceChevron(left: Point2D.Double, tip: Point2D.Double, right: Point2D.Double) {
   def points: Vector[Point2D.Double] = Vector(left, tip, right)
 }
+case class TraceTurn(pos: Point2D.Double, oldTheta: Double, newTheta: Double, angleDeg: Double)
+case class TraceTurnGeometry(
+    oldRay: Vector[Point2D.Double],
+    newRay: Vector[Point2D.Double],
+    arcPoints: Vector[Point2D.Double],
+    wedgePoints: Vector[Point2D.Double],
+    arrow: Option[TraceChevron]
+)
+
+object TraceTurn {
+  val RayLen = 36.0
+  val BaseArcRadius = 22.0
+  val MaxArcRadius = 30.0
+  val SmallAngleThresholdDeg = 45.0
+  val MinArcDeg = 5.0
+  val MinArrowArcLen = 7.0
+  val ArrowBackLen = 8.0
+  val ArrowWingSpread = 6.0
+
+  def normalizedDeltaDeg(oldTheta: Double, newTheta: Double): Double = {
+    val rawDeg = Utils.rad2degrees(newTheta - oldTheta)
+    ((rawDeg + 180.0) % 360.0 + 360.0) % 360.0 - 180.0
+  }
+
+  def geometry(turn: TraceTurn): TraceTurnGeometry = {
+    val pos = turn.pos
+    val sweepDeg = math.max(-360.0, math.min(360.0, turn.angleDeg))
+    val absSweep = math.abs(sweepDeg)
+    val arcRadius =
+      if (absSweep < MinArcDeg || absSweep >= SmallAngleThresholdDeg) BaseArcRadius
+      else math.min(MaxArcRadius, BaseArcRadius * SmallAngleThresholdDeg / absSweep)
+
+    val oldEnd = new Point2D.Double(pos.x + RayLen * math.cos(turn.oldTheta), pos.y + RayLen * math.sin(turn.oldTheta))
+    val newEnd = new Point2D.Double(pos.x + RayLen * math.cos(turn.newTheta), pos.y + RayLen * math.sin(turn.newTheta))
+    val oldRay = Vector(pos, oldEnd)
+    val newRay = Vector(pos, newEnd)
+
+    if (absSweep < MinArcDeg) {
+      TraceTurnGeometry(oldRay, newRay, Vector.empty, Vector.empty, None)
+    }
+    else {
+      val sweepRad = math.toRadians(sweepDeg)
+      val steps = math.max(2, (absSweep / 5.0).ceil.toInt)
+      val arcPts = (0 to steps).map { i =>
+        val th = turn.oldTheta + sweepRad * i / steps
+        new Point2D.Double(pos.x + arcRadius * math.cos(th), pos.y + arcRadius * math.sin(th))
+      }.toVector
+
+      val wedgePts = (pos +: arcPts) :+ pos
+
+      val arcLen = arcRadius * math.abs(sweepRad)
+      val arrow =
+        if (arcLen < MinArrowArcLen) None
+        else {
+          val backLen = math.min(ArrowBackLen, arcLen * 0.6)
+          val wingSpread = backLen * (ArrowWingSpread / ArrowBackLen)
+          val sign = if (sweepRad >= 0) 1.0 else -1.0
+          val endTheta = turn.oldTheta + sweepRad
+          val midTheta = endTheta - sign * math.min(math.abs(sweepRad) / 2.0, backLen / (2.0 * arcRadius))
+          val ux = -sign * math.sin(midTheta)
+          val uy = sign * math.cos(midTheta)
+          val tip = arcPts.last
+          val baseX = tip.x - ux * backLen
+          val baseY = tip.y - uy * backLen
+          Some(
+            TraceChevron(
+              left = new Point2D.Double(baseX - uy * wingSpread, baseY + ux * wingSpread),
+              tip = tip,
+              right = new Point2D.Double(baseX + uy * wingSpread, baseY - ux * wingSpread)
+            )
+          )
+        }
+
+      TraceTurnGeometry(oldRay, newRay, arcPts, wedgePts, arrow)
+    }
+  }
+}
 
 object TraceSegment {
   val MinChevronLen = 20.0
@@ -169,7 +246,7 @@ class MethodEvent {
   @volatile var subcalls = Vector[MethodEvent]()
   @volatile var turtlePoints: Option[(Point2D.Double, Point2D.Double)] = None
   @volatile var turtleHop: Option[(Point2D.Double, Point2D.Double)] = None
-  @volatile var turtleTurn: Option[(Point2D.Double, Double, Double)] = None
+  @volatile var turtleTurn: Option[TraceTurn] = None
   @volatile var picture: Option[Picture] = None
   val uiElems = new ArrayBuffer[JComponent](2)
 
@@ -245,6 +322,14 @@ Caller Source Line: $callerLine
         }
     }
     nodeSeq ++ subcalls.flatMap(_.subSegments)
+  }
+
+  def subTurns: Vector[TraceTurn] = {
+    val nodeSeq = turtleTurn match {
+      case Some(tt) => Vector(tt)
+      case None     => Vector.empty
+    }
+    nodeSeq ++ subcalls.flatMap(_.subTurns)
   }
 
   def hasVisibleSubcall = {

@@ -506,4 +506,55 @@ stepAndHop()
     val circleChs = TraceSegment.chevrons(TraceRun(circlePts, isHop = false))
     circleChs.size should be(3)
   }
+
+  @Test
+  def turnGeometryTest: Unit = {
+    val pos = new Point2D.Double(10, 20)
+
+    // right(120) from East (0 rad) -> clockwise sweep of -120 deg to -2*pi/3
+    val cwTurn = TraceTurn(pos, 0.0, math.toRadians(240.0), -120.0)
+    val cwGeom = TraceTurn.geometry(cwTurn)
+    cwGeom.oldRay.size should be(2)
+    cwGeom.newRay.size should be(2)
+    cwGeom.arcPoints.size should be > 20
+    cwGeom.wedgePoints.head should be(pos)
+    cwGeom.wedgePoints.last should be(pos)
+    // First arc point after start should move clockwise (y < pos.y)
+    cwGeom.arcPoints(1).y should be < pos.y
+    cwGeom.arrow should be(defined)
+
+    // left(90) from East (0 rad) -> counter-clockwise sweep of +90 deg to pi/2 at base radius
+    val ccwTurn = TraceTurn(pos, 0.0, math.Pi / 2, 90.0)
+    val ccwGeom = TraceTurn.geometry(ccwTurn)
+    ccwGeom.arcPoints(1).y should be > pos.y
+    ccwGeom.arcPoints.last.x should be(pos.x +- 0.001)
+    ccwGeom.arcPoints.last.y should be(pos.y + TraceTurn.BaseArcRadius +- 0.001)
+    ccwGeom.arrow should be(defined)
+
+    // Small angle (15 deg): expands arc radius to MaxArcRadius while keeping RayLen compact
+    val small15 = TraceTurn(pos, 0.0, math.toRadians(15.0), 15.0)
+    val small15Geom = TraceTurn.geometry(small15)
+    small15Geom.arcPoints.head.x should be(pos.x + TraceTurn.MaxArcRadius +- 0.001)
+    small15Geom.oldRay(1).x should be(pos.x + TraceTurn.RayLen +- 0.001)
+    small15Geom.arrow should be(defined)
+
+    // Small angle (10 deg): arc + wedge at MaxArcRadius, omits cramped arrowhead
+    val small10 = TraceTurn(pos, 0.0, math.toRadians(10.0), 10.0)
+    val small10Geom = TraceTurn.geometry(small10)
+    small10Geom.arcPoints should not be empty
+    small10Geom.wedgePoints should not be empty
+    small10Geom.arrow should be(None)
+
+    // Tiny turn (< 5 deg, e.g. right(1)): compact rays, no arc/wedge/arrow
+    val tinyTurn = TraceTurn(pos, 0.0, math.toRadians(1.0), 1.0)
+    val tinyGeom = TraceTurn.geometry(tinyTurn)
+    tinyGeom.oldRay(1).x should be(pos.x + TraceTurn.RayLen +- 0.001)
+    tinyGeom.arcPoints should be(Vector.empty)
+    tinyGeom.wedgePoints should be(Vector.empty)
+    tinyGeom.arrow should be(None)
+
+    // Normalized shortest delta across 0/360 wraparound
+    TraceTurn.normalizedDeltaDeg(math.toRadians(10.0), math.toRadians(350.0)) should be(-20.0 +- 0.001)
+    TraceTurn.normalizedDeltaDeg(math.toRadians(350.0), math.toRadians(10.0)) should be(20.0 +- 0.001)
+  }
 }
