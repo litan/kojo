@@ -1015,4 +1015,38 @@ arc2(50, 90)
 
     arcSegmentsAtEnter should be > 0
   }
+
+  @Test
+  def targetToStringHandlesNullResultAndOverloadedUnloadedParam: Unit = {
+    val code = """class UnloadedParam
+class NullToString {
+  def toString(p: UnloadedParam): String = "overloaded"
+  override def toString: String = null
+}
+def makeObj() = new NullToString
+val obj = makeObj()
+print(obj)
+"""
+    context.checking(new Expectations {
+      oneOf(builtins).random(1000); will(returnValue(322))
+      allowing(builtins).TSCanvas; will(returnValue(TSCanvas))
+      allowing(builtins).Tw; will(returnValue(Tw))
+      oneOf(builtins).print("null")
+    })
+
+    val prevOut = System.out
+    val outBuf = new ByteArrayOutputStream()
+    System.setOut(new PrintStream(outBuf))
+    try {
+      tracer.realTrace(code)
+    }
+    finally {
+      System.setOut(prevOut)
+    }
+    context.assertIsSatisfied()
+
+    outBuf.toString should not include ("error in invokeMethod")
+    val makeObjExit = endEvents.find(_.methodName == "makeObj")
+    makeObjExit.map(_.pret) should be(Some("null"))
+  }
 }

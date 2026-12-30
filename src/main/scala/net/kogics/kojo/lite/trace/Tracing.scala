@@ -493,23 +493,26 @@ def main(args: Array[String]) {
       !frameVal.isInstanceOf[ArrayReference]
     ) {
       val objRef = frameVal.asInstanceOf[ObjectReference]
-      val mthd = objRef.referenceType.methodsByName("toString").asScala.find(_.argumentTypes.size == 0).get
-
-      withEventsDisabled {
-        try {
-          //        println(s"Invoking toString for $frameVal")
-          val rtrndValue = objRef.invokeMethod(currThread, mthd, new java.util.ArrayList, 0)
-          //        println(s"toString done: $rtrndValue")
-          rtrndValue.asInstanceOf[StringReference].value()
-        }
-        catch {
-          case inv: InvocationException =>
-            println(s"error0 in invokeMethod: ${inv.exception}")
-            frameVal.toString
-          case inv: Throwable =>
-            println(s"error in invokeMethod for $mthd: ${inv.getMessage}")
-            frameVal.toString
-        }
+      objRef.referenceType.methodsByName("toString").asScala.find(_.argumentTypeNames.isEmpty) match {
+        case None => frameVal.toString
+        case Some(mthd) =>
+          withEventsDisabled {
+            try {
+              //        println(s"Invoking toString for $frameVal")
+              val rtrndValue =
+                objRef.invokeMethod(currThread, mthd, new java.util.ArrayList, ObjectReference.INVOKE_SINGLE_THREADED)
+              //        println(s"toString done: $rtrndValue")
+              if (rtrndValue == null) "null" else rtrndValue.asInstanceOf[StringReference].value()
+            }
+            catch {
+              case inv: InvocationException =>
+                println(s"error0 in invokeMethod: ${inv.exception}")
+                frameVal.toString
+              case inv: Throwable =>
+                println(s"error in invokeMethod for $mthd: ${inv.getMessage}")
+                frameVal.toString
+            }
+          }
       }
     }
     else {
