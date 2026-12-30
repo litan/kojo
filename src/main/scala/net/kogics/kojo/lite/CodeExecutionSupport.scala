@@ -744,11 +744,20 @@ class CodeExecutionSupport(
 
     def onEnd(): Unit = {
       traceRunning = false
+      tracingGUI.onEnd()
       activateEditor()
       Utils.runLaterInSwingThread {
         enableRunButton(true)
         stopButton.setEnabled(false)
       }
+    }
+
+    override def onDebugPause(snapshot: trace.DebugSnapshot, send: trace.DebugCommand => Unit): Unit = {
+      tracingGUI.onDebugPause(snapshot, send)
+    }
+
+    override def onDebugResume(): Unit = {
+      tracingGUI.onDebugResume()
     }
   }
 

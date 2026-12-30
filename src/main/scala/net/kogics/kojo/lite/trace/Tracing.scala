@@ -43,6 +43,7 @@ import com.sun.jdi.event.ClassPrepareEvent
 import com.sun.jdi.event.ExceptionEvent
 import com.sun.jdi.event.MethodEntryEvent
 import com.sun.jdi.event.MethodExitEvent
+import com.sun.jdi.event.StepEvent
 import com.sun.jdi.event.ThreadStartEvent
 import com.sun.jdi.event.VMDeathEvent
 import com.sun.jdi.event.VMDisconnectEvent
@@ -77,6 +78,7 @@ class Tracing(builtins: Builtins, traceListener: TraceListener, runCtx: RunConte
   @volatile private var stopRequested = false
   private val traceActive = new AtomicBoolean(false)
   private val endNotified = new AtomicBoolean(true)
+  private val debugger = new TraceDebugger(this, traceListener)
   val tmpdir = "%s/kojo_%s".format(System.getProperty("java.io.tmpdir"), System.getProperty("user.name"))
   val tmpDirOnDisk = new File(tmpdir)
   if (!tmpDirOnDisk.exists()) {
@@ -168,6 +170,7 @@ def main(args: Array[String]) {
 
   def stop(): Unit = {
     stopRequested = true
+    debugger.stop()
     notifyEndOnce()
     val vm = currVm
     if (vm != null) {
@@ -276,6 +279,7 @@ def main(args: Array[String]) {
     try {
       stopRequested = false
       currVm = null
+      debugger.reset()
       runCtx.onCompileStart()
       verboseTrace = if (System.getProperty("kojo.trace.verbose") == "true") true else false
       traceLevel =
@@ -327,74 +331,105 @@ def main(args: Array[String]) {
       breakable {
         while (true) {
           val evtSet = evtQueue.remove()
+          var stepEvtOpt: Option[StepEvent] = None
+          var shouldBreak = false
           for (evt <- evtSet.eventIterator.asScala) {
-            evt match {
+            if (!shouldBreak) {
+              evt match {
 
-              case threadStartEvt: ThreadStartEvent =>
-                val name = threadStartEvt.thread.name
-                if (name.contains("Thread-")) {
-                  createMethodRequests(excludes, vm, threadStartEvt.thread)
-                }
+                case stepEvt: StepEvent =>
+                  stepEvtOpt = Some(stepEvt)
 
-              case methodEnterEvt: MethodEntryEvent =>
-                if (!ignoreMethods.contains(methodEnterEvt.method.name)) {
-                  currThread = methodEnterEvt.thread
-                  try {
-                    handleMethodEntry(methodEnterEvt)
+                case threadStartEvt: ThreadStartEvent =>
+                  val name = threadStartEvt.thread.name
+                  if (name.contains("Thread-")) {
+                    createMethodRequests(excludes, vm, threadStartEvt.thread)
                   }
-                  catch {
-                    case _: com.sun.jdi.VMDisconnectedException if stopRequested =>
-                    case t: Throwable =>
-                      println(s"[Exception] [Method Enter] ${methodEnterEvt.method.name} -- ${t.getMessage}")
+
+                case methodEnterEvt: MethodEntryEvent =>
+                  if (!ignoreMethods.contains(methodEnterEvt.method.name)) {
+                    currThread = methodEnterEvt.thread
+                    try {
+                      if (handleMethodEntry(methodEnterEvt)) {
+                        shouldBreak = true
+                      }
+                    }
+                    catch {
+                      case _: com.sun.jdi.VMDisconnectedException if stopRequested =>
+                        shouldBreak = true
+                      case t: Throwable =>
+                        println(s"[Exception] [Method Enter] ${methodEnterEvt.method.name} -- ${t.getMessage}")
+                    }
                   }
-                }
 
-              case methodExitEvt: MethodExitEvent =>
-                if (!ignoreMethods.contains(methodExitEvt.method.name)) {
-                  currThread = methodExitEvt.thread
-                  try {
-                    handleMethodExit(methodExitEvt)
+                case methodExitEvt: MethodExitEvent =>
+                  if (!ignoreMethods.contains(methodExitEvt.method.name)) {
+                    currThread = methodExitEvt.thread
+                    try {
+                      handleMethodExit(methodExitEvt)
+                    }
+                    catch {
+                      case _: com.sun.jdi.VMDisconnectedException if stopRequested =>
+                        shouldBreak = true
+                      case t: Throwable =>
+                        println(s"[Exception] [Method Exit] ${methodExitEvt.method.name} -- ${t.getMessage}")
+                    }
                   }
-                  catch {
-                    case _: com.sun.jdi.VMDisconnectedException if stopRequested =>
-                    case t: Throwable =>
-                      println(s"[Exception] [Method Exit] ${methodExitEvt.method.name} -- ${t.getMessage}")
+
+                case classPrepare: ClassPrepareEvent =>
+                  if (classPrepare.referenceType.name == "Wrapper$") {
+                    classPrepare.request.disable()
+                    createBreakpointRequest(classPrepare.referenceType, vm, currThread)
                   }
-                }
 
-              case classPrepare: ClassPrepareEvent =>
-                if (classPrepare.referenceType.name == "Wrapper$") {
-                  classPrepare.request.disable()
-                  createBreakpointRequest(classPrepare.referenceType, vm, currThread)
-                }
+                case bkpt: BreakpointEvent =>
+                  bkpt.request.disable()
+                  createMethodRequests(excludes, vm, currThread)
+                  createExceptionRequest(excludes, vm)
+                //                watchThreadStarts()
 
-              case bkpt: BreakpointEvent =>
-                bkpt.request.disable()
-                createMethodRequests(excludes, vm, currThread)
-                createExceptionRequest(excludes, vm)
-              //                watchThreadStarts()
+                case ee: ExceptionEvent =>
+                  println(s"Exception in Target: ${ee.exception} at ${ee.location}")
 
-              case ee: ExceptionEvent =>
-                println(s"Exception in Target: ${ee.exception} at ${ee.location}")
+                case vmDcEvt: VMDisconnectEvent =>
+                  vmRunning = false
+                  currVm = null
+                  println("#")
+                  shouldBreak = true
 
-              case vmDcEvt: VMDisconnectEvent =>
-                vmRunning = false
-                currVm = null
-                println("#"); break()
+                case vmStartEvt: VMStartEvent =>
+                  vmRunning = true
+                  print(">")
+                  currThread = vmStartEvt.thread
+                  createClassPrepareRequest(excludes, vm)
 
-              case vmStartEvt: VMStartEvent =>
-                vmRunning = true
-                print(">")
-                currThread = vmStartEvt.thread
-                createClassPrepareRequest(excludes, vm)
+                case vmDeathEvt: VMDeathEvent =>
+                  vmRunning = false
+                  print("<")
 
-              case vmDeathEvt: VMDeathEvent =>
-                vmRunning = false
-                print("<")
-
-              case ue @ _ =>
-                println(s"Unhandled trace event: $ue")
+                case ue @ _ =>
+                  println(s"Unhandled trace event: $ue")
+              }
             }
+          }
+          if (!shouldBreak && !stopRequested) {
+            stepEvtOpt.foreach { stepEvt =>
+              currThread = stepEvt.thread
+              try {
+                if (debugger.onStepEvent(stepEvt)) {
+                  shouldBreak = true
+                }
+              }
+              catch {
+                case _: com.sun.jdi.VMDisconnectedException if stopRequested =>
+                  shouldBreak = true
+                case t: Throwable =>
+                  println(s"[Exception] [Step] -- ${t.getMessage}")
+              }
+            }
+          }
+          if (shouldBreak || stopRequested) {
+            break()
           }
           evtSet.resume()
         }
@@ -474,10 +509,14 @@ def main(args: Array[String]) {
 
   private def withEventsDisabled[T](fn: => T): T = {
     evtReqs.foreach(_.disable)
+    val suspendedStep = debugger.suspendStepRequest(currThread)
     try {
       fn
     }
     finally {
+      if (suspendedStep) {
+        debugger.resumeStepRequest(currThread)
+      }
       evtReqs.foreach(_.enable)
     }
   }
@@ -549,14 +588,21 @@ def main(args: Array[String]) {
       callerLineNum <= codeLines.size)
   }
 
-  def handleMethodEntry(methodEnterEvt: MethodEntryEvent): Unit = {
+  def handleMethodEntry(methodEnterEvt: MethodEntryEvent): Boolean = {
 
     def methodArgs(value: Value => String): collection.Seq[String] = try {
-      if (methodEnterEvt.method.arguments.size > 0) {
-        methodEnterEvt.method.arguments.asScala.map { n =>
-          val frame = methodEnterEvt.thread.frame(0)
-          val frameVal = frame.getValue(n)
-          s"${n.name} = ${value(frameVal)}"
+      val args = methodEnterEvt.method.arguments.asScala
+      if (args.nonEmpty) {
+        val initialFrame = methodEnterEvt.thread.frame(0)
+        if (initialFrame.location.method != methodEnterEvt.method) {
+          Seq()
+        }
+        else {
+          args.map { n =>
+            val frame = methodEnterEvt.thread.frame(0)
+            val frameVal = frame.getValue(n)
+            s"${n.name} = ${value(frameVal)}"
+          }
         }
       }
       else {
@@ -624,6 +670,9 @@ def main(args: Array[String]) {
     newEvt.declaringType = methodEnterEvt.method.declaringType.name
     newEvt.returnType = methodEnterEvt.method.returnTypeName
 
+    var shouldDebugPause = false
+    var breakpointMsg: Option[String] = None
+
     try {
       if (isTurtleCommand) {
         runTurtleCommand(methodName, stkfrm, localArgs, newEvt)
@@ -653,14 +702,29 @@ def main(args: Array[String]) {
         newEvt.visible = true
         traceListener.onMethodEnter(newEvt)
         handleOutputUiEvent(newEvt, true)
+        if (isBuiltinsCommand && methodName == "breakpoint" && callerSrcName == "scripteditor") {
+          shouldDebugPause = true
+          breakpointMsg = localArgs.headOption.map { arg =>
+            anyToString(freshStkfrm.getValue(arg))
+          }
+        }
       }
       else {
-        newEvt.args = methodArgs(localToString)
+        if (verboseTrace) {
+          newEvt.args = methodArgs(localToString)
+        }
         handleHiddenEvent(newEvt, true)
       }
     }
     finally {
       updateCurrentMethodEvent(Some(newEvt))
+    }
+
+    if (shouldDebugPause) {
+      debugger.onBreakpoint(currThread, callerLineNum, breakpointMsg)
+    }
+    else {
+      debugger.onMethodEntry(currThread, methodEnterEvt.location)
     }
   }
 

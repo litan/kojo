@@ -1049,4 +1049,644 @@ print(obj)
     val makeObjExit = endEvents.find(_.methodName == "makeObj")
     makeObjExit.map(_.pret) should be(Some("null"))
   }
+
+  @Test
+  def debugBreakpointStepOverSyncsLinesVarsAndTurtle: Unit = {
+    val code = """clear()
+var total = 10
+breakpoint("start")
+forward(50)
+total += 20
+right(90)
+forward(total)
+"""
+    var forwardsSeen = 0
+    var turnsSeen = 0
+    var pauses = Vector.empty[(DebugSnapshot, Int, Int)]
+    var resumes = 0
+    val cmds = scala.collection.mutable.Queue[DebugCommand](
+      DebugCommand.StepOver,
+      DebugCommand.StepOver,
+      DebugCommand.StepOver,
+      DebugCommand.StepOver,
+      DebugCommand.Continue
+    )
+
+    val dbgListener = new TraceListener {
+      def onStart(): Unit = {}
+      def onMethodEnter(me: MethodEvent): Unit = {
+        if (me.methodName == "forward") forwardsSeen += 1
+        if (me.methodName == "right") turnsSeen += 1
+      }
+      def onMethodExit(me: MethodEvent): Unit = {}
+      def onEnd(): Unit = {}
+      override def onDebugPause(snapshot: DebugSnapshot, send: DebugCommand => Unit): Unit = {
+        pauses :+= ((snapshot, forwardsSeen, turnsSeen))
+        send(if (cmds.nonEmpty) cmds.dequeue() else DebugCommand.RunToEnd)
+      }
+      override def onDebugResume(): Unit = { resumes += 1 }
+    }
+
+    val dbgTracer = new Tracing(builtins, dbgListener, new NoOpRunContext)
+    context.checking(new Expectations {
+      oneOf(mockTurtle).forward(50.0)
+      oneOf(mockTurtle).turn(-90.0)
+      oneOf(mockTurtle).forward(30.0)
+      allowing(mockTurtle).lastLine; will(returnValue(None))
+      allowing(mockTurtle).lastHop; will(returnValue(None))
+      allowing(mockTurtle).lastTurn; will(returnValue(None))
+    })
+    context.checking(new Expectations {
+      oneOf(builtins).random(1000); will(returnValue(323))
+      allowing(builtins).TSCanvas; will(returnValue(TSCanvas))
+      allowing(builtins).Tw; will(returnValue(Tw))
+    })
+
+    dbgTracer.realTrace(code)
+    context.assertIsSatisfied()
+
+    pauses.size should be(5)
+    resumes should be(5)
+
+    pauses(0)._1.lineNum should be(3)
+    pauses(0)._1.message should be(Some("start"))
+    pauses(0)._1.vars.find(_.name == "total") should be(Some(DebugVar("total", "10", "script")))
+    pauses(0)._2 should be(0)
+
+    pauses(1)._1.lineNum should be(4)
+    pauses(1)._1.message should be(None)
+    pauses(1)._2 should be(0)
+
+    pauses(2)._1.lineNum should be(5)
+    pauses(2)._2 should be(1)
+
+    pauses(3)._1.lineNum should be(6)
+    pauses(3)._1.vars.find(_.name == "total") should be(Some(DebugVar("total", "30", "script")))
+
+    pauses(4)._1.lineNum should be(7)
+    pauses(4)._3 should be(1)
+  }
+
+  @Test
+  def debugStepIntoDefAndRepeatUnwrapsCapturedVarAndStepOut: Unit = {
+    val code = """clear()
+val topVal = 7
+def drawSteps(n: Int): Unit = {
+  var count = 0
+  repeat(n) {
+    count += 1
+    forward(count * 10)
+  }
+  right(90)
+}
+breakpoint("before call")
+drawSteps(2)
+forward(100)
+"""
+    var forwardsSeen = 0
+    var pauses = Vector.empty[(DebugSnapshot, Int)]
+    val cmds = scala.collection.mutable.Queue[DebugCommand](
+      DebugCommand.StepOver, // line 11 -> line 12 (drawSteps(2))
+      DebugCommand.StepInto, // line 12 -> line 4 (var count = 0)
+      DebugCommand.StepOver, // line 4 -> line 5 (repeat(n))
+      DebugCommand.StepInto, // line 5 -> line 6 (count += 1, iter 1)
+      DebugCommand.StepOver, // line 6 -> line 7 (forward(count * 10), iter 1)
+      DebugCommand.StepOver, // line 7 -> line 6 (count += 1, iter 2)
+      DebugCommand.StepOut,  // exit repeat -> line 9 (right(90))
+      DebugCommand.StepOut,  // exit drawSteps -> back in <script>
+      DebugCommand.Continue
+    )
+
+    val dbgListener = new TraceListener {
+      def onStart(): Unit = {}
+      def onMethodEnter(me: MethodEvent): Unit = {
+        if (me.methodName == "forward") forwardsSeen += 1
+      }
+      def onMethodExit(me: MethodEvent): Unit = {}
+      def onEnd(): Unit = {}
+      override def onDebugPause(snapshot: DebugSnapshot, send: DebugCommand => Unit): Unit = {
+        pauses :+= ((snapshot, forwardsSeen))
+        send(if (cmds.nonEmpty) cmds.dequeue() else DebugCommand.RunToEnd)
+      }
+    }
+
+    val dbgTracer = new Tracing(builtins, dbgListener, new NoOpRunContext)
+    context.checking(new Expectations {
+      oneOf(mockTurtle).forward(10.0)
+      oneOf(mockTurtle).forward(20.0)
+      oneOf(mockTurtle).turn(-90.0)
+      oneOf(mockTurtle).forward(100.0)
+      allowing(mockTurtle).lastLine; will(returnValue(None))
+      allowing(mockTurtle).lastHop; will(returnValue(None))
+      allowing(mockTurtle).lastTurn; will(returnValue(None))
+    })
+    context.checking(new Expectations {
+      oneOf(builtins).random(1000); will(returnValue(324))
+      allowing(builtins).TSCanvas; will(returnValue(TSCanvas))
+      allowing(builtins).Tw; will(returnValue(Tw))
+    })
+
+    dbgTracer.realTrace(code)
+    context.assertIsSatisfied()
+
+    withClue(s"Actual pauses: ${pauses.map(p => (p._1.lineNum, p._1.callStack, p._2))}\n") {
+      pauses.size should be(9)
+    }
+
+    // Pause 0: breakpoint at line 11
+    pauses(0)._1.lineNum should be(11)
+    // Pause 1: stepped to line 12 (drawSteps(2))
+    pauses(1)._1.lineNum should be(12)
+    // Pause 2: stepped into drawSteps at line 4
+    pauses(2)._1.lineNum should be(4)
+    pauses(2)._1.vars should contain(DebugVar("n", "2", "local"))
+    pauses(2)._1.vars should contain(DebugVar("topVal", "7", "script"))
+    pauses(2)._1.callStack should be(Vector("drawSteps:4", "<script>:12"))
+    // Pause 3: line 5 (repeat(n))
+    pauses(3)._1.lineNum should be(5)
+    // Pause 4: stepped into repeat body at line 6 (iter 1)
+    pauses(4)._1.lineNum should be(6)
+    pauses(4)._1.vars should contain(DebugVar("count", "0", "local"))
+    pauses(4)._1.callStack.head should be("<block>:6")
+    // Pause 5: line 7 (forward(count * 10), iter 1) with unwrapped IntRef count == 1
+    pauses(5)._1.lineNum should be(7)
+    pauses(5)._1.vars should contain(DebugVar("count", "1", "local"))
+    pauses(5)._2 should be(0)
+    // Pause 6: stepped over last line of repeat body -> iter 2 at line 6
+    pauses(6)._1.lineNum should be(6)
+    pauses(6)._1.vars should contain(DebugVar("count", "1", "local"))
+    pauses(6)._2 should be(1)
+    // Pause 7: stepped out of repeat -> line 9 (right(90))
+    pauses(7)._1.lineNum should be(9)
+    pauses(7)._1.vars should contain(DebugVar("count", "2", "local"))
+    pauses(7)._2 should be(2)
+    // Pause 8: stepped out of drawSteps -> back in <script>
+    pauses(8)._1.callStack.size should be(1)
+    pauses(8)._1.callStack.head should startWith("<script>:")
+  }
+
+  @Test
+  def debugStepOverHitsNestedBreakpointAndStepOutExitsDef: Unit = {
+    val code = """clear()
+def helper(k: Int): Unit = {
+  forward(k)
+  breakpoint("inside helper")
+  forward(k * 2)
+}
+breakpoint("top")
+helper(15)
+forward(50)
+"""
+    var pauses = Vector.empty[DebugSnapshot]
+    val cmds = scala.collection.mutable.Queue[DebugCommand](
+      DebugCommand.StepOver, // line 7 -> line 8 (helper(15))
+      DebugCommand.StepOver, // steps over helper(15), hits nested breakpoint at line 4
+      DebugCommand.StepOut,  // steps out of helper (NOT staying in helper!) -> back in <script>
+      DebugCommand.Continue
+    )
+
+    val dbgListener = new TraceListener {
+      def onStart(): Unit = {}
+      def onMethodEnter(me: MethodEvent): Unit = {}
+      def onMethodExit(me: MethodEvent): Unit = {}
+      def onEnd(): Unit = {}
+      override def onDebugPause(snapshot: DebugSnapshot, send: DebugCommand => Unit): Unit = {
+        pauses :+= snapshot
+        send(if (cmds.nonEmpty) cmds.dequeue() else DebugCommand.RunToEnd)
+      }
+    }
+
+    val dbgTracer = new Tracing(builtins, dbgListener, new NoOpRunContext)
+    context.checking(new Expectations {
+      oneOf(mockTurtle).forward(15.0)
+      oneOf(mockTurtle).forward(30.0)
+      oneOf(mockTurtle).forward(50.0)
+      allowing(mockTurtle).lastLine; will(returnValue(None))
+      allowing(mockTurtle).lastHop; will(returnValue(None))
+      allowing(mockTurtle).lastTurn; will(returnValue(None))
+    })
+    context.checking(new Expectations {
+      oneOf(builtins).random(1000); will(returnValue(325))
+      allowing(builtins).TSCanvas; will(returnValue(TSCanvas))
+      allowing(builtins).Tw; will(returnValue(Tw))
+    })
+
+    dbgTracer.realTrace(code)
+    context.assertIsSatisfied()
+
+    pauses.size should be(4)
+    pauses(0).lineNum should be(7)
+    pauses(1).lineNum should be(8)
+    pauses(2).lineNum should be(4)
+    pauses(2).message should be(Some("inside helper"))
+    pauses(2).vars should contain(DebugVar("k", "15", "local"))
+    pauses(2).callStack should be(Vector("helper:4", "<script>:8"))
+    // Pause 3 must be back in <script>, NOT line 5 inside helper
+    pauses(3).callStack.size should be(1)
+    pauses(3).callStack.head should startWith("<script>:")
+  }
+
+  @Test
+  def debugStepOntoBreakpointDoesNotDoublePauseAndRunToEndSkipsRemaining: Unit = {
+    val code = """clear()
+var i = 0
+repeat(4) {
+  i += 1
+  forward(20)
+  breakpoint(s"iter $i")
+}
+forward(99)
+"""
+    var pauses = Vector.empty[DebugSnapshot]
+    val cmds = scala.collection.mutable.Queue[DebugCommand](
+      DebugCommand.StepOver, // iter 1 line 6 (breakpoint) -> iter 2 line 4
+      DebugCommand.StepOver, // iter 2 line 4 -> iter 2 line 5
+      DebugCommand.StepOver, // iter 2 line 5 -> iter 2 line 6 (StepEvent on breakpoint line)
+      DebugCommand.StepOver, // must NOT double-pause on iter 2 line 6; goes to iter 3 line 4
+      DebugCommand.Continue, // runs to iter 3 line 6 breakpoint
+      DebugCommand.RunToEnd  // skips iter 4 breakpoint and finishes
+    )
+
+    val dbgListener = new TraceListener {
+      def onStart(): Unit = {}
+      def onMethodEnter(me: MethodEvent): Unit = {}
+      def onMethodExit(me: MethodEvent): Unit = {}
+      def onEnd(): Unit = {}
+      override def onDebugPause(snapshot: DebugSnapshot, send: DebugCommand => Unit): Unit = {
+        pauses :+= snapshot
+        send(if (cmds.nonEmpty) cmds.dequeue() else DebugCommand.RunToEnd)
+      }
+    }
+
+    val dbgTracer = new Tracing(builtins, dbgListener, new NoOpRunContext)
+    context.checking(new Expectations {
+      exactly(4).of(mockTurtle).forward(20.0)
+      oneOf(mockTurtle).forward(99.0)
+      allowing(mockTurtle).lastLine; will(returnValue(None))
+      allowing(mockTurtle).lastHop; will(returnValue(None))
+      allowing(mockTurtle).lastTurn; will(returnValue(None))
+    })
+    context.checking(new Expectations {
+      oneOf(builtins).random(1000); will(returnValue(326))
+      allowing(builtins).TSCanvas; will(returnValue(TSCanvas))
+      allowing(builtins).Tw; will(returnValue(Tw))
+    })
+
+    dbgTracer.realTrace(code)
+    context.assertIsSatisfied()
+
+    pauses.map(_.lineNum) should be(Vector(6, 4, 5, 6, 4, 6))
+    pauses(0).message should be(Some("iter 1"))
+    pauses(3).message should be(None)
+    pauses(5).message should be(Some("iter 3"))
+  }
+
+  @Test
+  def debugStopWhilePausedWakesCleanlyAndResetsTraceActive: Unit = {
+    val code = """clear()
+repeat(10) {
+  forward(25)
+  breakpoint("halt here")
+}
+"""
+    val pausedLatch = new java.util.concurrent.CountDownLatch(1)
+    var ends = 0
+    var resumes = 0
+    var localTracer: Tracing = null
+
+    val dbgListener = new TraceListener {
+      def onStart(): Unit = {}
+      def onMethodEnter(me: MethodEvent): Unit = {}
+      def onMethodExit(me: MethodEvent): Unit = {}
+      def onEnd(): Unit = { ends += 1 }
+      override def onDebugPause(snapshot: DebugSnapshot, send: DebugCommand => Unit): Unit = {
+        pausedLatch.countDown()
+        // Do not call send; external tracer.stop() must wake the blocked thread
+      }
+      override def onDebugResume(): Unit = { resumes += 1 }
+    }
+
+    localTracer = new Tracing(builtins, dbgListener, new NoOpRunContext)
+    context.checking(new Expectations {
+      allowing(mockTurtle).forward(25.0)
+      oneOf(mockTurtle).forward(40.0)
+      allowing(mockTurtle).lastLine; will(returnValue(None))
+      allowing(mockTurtle).lastHop; will(returnValue(None))
+      allowing(mockTurtle).lastTurn; will(returnValue(None))
+    })
+    context.checking(new Expectations {
+      oneOf(builtins).random(1000); will(returnValue(327))
+      oneOf(builtins).random(1000); will(returnValue(328))
+      allowing(builtins).TSCanvas; will(returnValue(TSCanvas))
+      allowing(builtins).Tw; will(returnValue(Tw))
+    })
+
+    val t = new Thread(new Runnable {
+      def run(): Unit = localTracer.realTrace(code)
+    })
+    t.start()
+    pausedLatch.await(30, java.util.concurrent.TimeUnit.SECONDS) should be(true)
+
+    localTracer.stop()
+    t.join(15000)
+
+    t.isAlive should be(false)
+    ends should be(1)
+    resumes should be(1)
+
+    // Verify traceActive was reset by running a fresh trace immediately after
+    localTracer.realTrace("clear()\nforward(40)\n")
+    ends should be(2)
+    context.assertIsSatisfied()
+  }
+
+  @Test
+  def debugStopCommandFromPauseEndsTraceCleanly: Unit = {
+    val code = """clear()
+forward(15)
+breakpoint("stop via cmd")
+forward(99)
+"""
+    var ends = 0
+    var resumes = 0
+    val dbgListener = new TraceListener {
+      def onStart(): Unit = {}
+      def onMethodEnter(me: MethodEvent): Unit = {}
+      def onMethodExit(me: MethodEvent): Unit = {}
+      def onEnd(): Unit = { ends += 1 }
+      override def onDebugPause(snapshot: DebugSnapshot, send: DebugCommand => Unit): Unit = {
+        send(DebugCommand.Stop)
+      }
+      override def onDebugResume(): Unit = { resumes += 1 }
+    }
+
+    val dbgTracer = new Tracing(builtins, dbgListener, new NoOpRunContext)
+    context.checking(new Expectations {
+      oneOf(mockTurtle).forward(15.0)
+      allowing(mockTurtle).lastLine; will(returnValue(None))
+      allowing(mockTurtle).lastHop; will(returnValue(None))
+      allowing(mockTurtle).lastTurn; will(returnValue(None))
+    })
+    context.checking(new Expectations {
+      oneOf(builtins).random(1000); will(returnValue(329))
+      allowing(builtins).TSCanvas; will(returnValue(TSCanvas))
+      allowing(builtins).Tw; will(returnValue(Tw))
+    })
+
+    dbgTracer.realTrace(code)
+    context.assertIsSatisfied()
+
+    ends should be(1)
+    resumes should be(1)
+  }
+
+  @Test
+  def debugStepIntoBuiltinForwardDoesNotThrowMethodEntryException: Unit = {
+    val headlessCanvas = new TracingBuiltins.TracingTSCanvas
+    val headlessTSCanvas = new DrawingCanvasAPI(headlessCanvas)
+    val headlessTw = new TurtleWorldAPI(headlessCanvas.turtle0)
+
+    val code = """clear()
+var idx = 10
+repeat (4) {
+  forward(100)
+  right()
+  breakpoint(s"Loop idx = $idx")
+  idx += 5
+}
+"""
+    var pauses = Vector.empty[DebugSnapshot]
+    val cmds = scala.collection.mutable.Queue[DebugCommand](
+      DebugCommand.StepOver, // line 6 (breakpoint) -> line 7 (idx += 5)
+      DebugCommand.StepOver, // line 7 -> line 4 (forward(100) iter 2)
+      DebugCommand.StepInto, // step into builtin forward(100) -> line 5 (right())
+      DebugCommand.RunToEnd
+    )
+
+    val dbgListener = new TraceListener {
+      def onStart(): Unit = {}
+      def onMethodEnter(me: MethodEvent): Unit = {}
+      def onMethodExit(me: MethodEvent): Unit = {}
+      def onEnd(): Unit = {}
+      override def onDebugPause(snapshot: DebugSnapshot, send: DebugCommand => Unit): Unit = {
+        pauses :+= snapshot
+        send(if (cmds.nonEmpty) cmds.dequeue() else DebugCommand.RunToEnd)
+      }
+    }
+
+    val dbgTracer = new Tracing(builtins, dbgListener, new NoOpRunContext)
+    context.checking(new Expectations {
+      oneOf(builtins).random(1000); will(returnValue(330))
+      allowing(builtins).TSCanvas; will(returnValue(headlessTSCanvas))
+      allowing(builtins).Tw; will(returnValue(headlessTw))
+    })
+
+    val prevOut = System.out
+    val outBuf = new ByteArrayOutputStream()
+    System.setOut(new PrintStream(outBuf))
+    try {
+      dbgTracer.realTrace(code)
+    }
+    finally {
+      System.setOut(prevOut)
+    }
+    context.assertIsSatisfied()
+
+    withClue(s"Output was:\n${outBuf.toString}\n") {
+      outBuf.toString should not include ("[Exception]")
+    }
+    pauses.map(_.lineNum) should be(Vector(6, 7, 4, 5))
+  }
+
+  @Test
+  def debugStepOverUserCaseClassPrintDoesNotDeadlock: Unit = {
+    val code = """case class Pt(x: Int, y: Int)
+val p = Pt(3, 4)
+breakpoint("before print")
+print(p)
+forward(25)
+"""
+    var pauses = Vector.empty[DebugSnapshot]
+    val cmds = scala.collection.mutable.Queue[DebugCommand](
+      DebugCommand.StepOver, // line 3 -> line 4 (print(p))
+      DebugCommand.StepOver, // line 4 invokes Pt.toString() under Wrapper* while StepRequest is active -> line 5
+      DebugCommand.Continue
+    )
+
+    val dbgListener = new TraceListener {
+      def onStart(): Unit = {}
+      def onMethodEnter(me: MethodEvent): Unit = {}
+      def onMethodExit(me: MethodEvent): Unit = {}
+      def onEnd(): Unit = {}
+      override def onDebugPause(snapshot: DebugSnapshot, send: DebugCommand => Unit): Unit = {
+        pauses :+= snapshot
+        send(if (cmds.nonEmpty) cmds.dequeue() else DebugCommand.RunToEnd)
+      }
+    }
+
+    val dbgTracer = new Tracing(builtins, dbgListener, new NoOpRunContext)
+    context.checking(new Expectations {
+      oneOf(mockTurtle).forward(25.0)
+      allowing(mockTurtle).lastLine; will(returnValue(None))
+      allowing(mockTurtle).lastHop; will(returnValue(None))
+      allowing(mockTurtle).lastTurn; will(returnValue(None))
+    })
+    context.checking(new Expectations {
+      oneOf(builtins).random(1000); will(returnValue(331))
+      allowing(builtins).TSCanvas; will(returnValue(TSCanvas))
+      allowing(builtins).Tw; will(returnValue(Tw))
+      oneOf(builtins).print("Pt(3,4)")
+    })
+
+    dbgTracer.realTrace(code)
+    context.assertIsSatisfied()
+
+    pauses.map(_.lineNum) should be(Vector(3, 4, 5))
+    pauses(1).vars.find(_.name == "p") should be(Some(DebugVar("p", "Pt(3,4)", "script")))
+  }
+
+  @Test
+  def debugStepIntoRightExecutesTurnOnTurtle: Unit = {
+    val code = """clear()
+var idx = 10
+repeat (2) {
+  forward(100)
+  right()
+  breakpoint(s"Loop idx = $idx")
+  idx += 5
+}
+"""
+    var pauses = Vector.empty[DebugSnapshot]
+    val cmds = scala.collection.mutable.Queue[DebugCommand](
+      DebugCommand.StepOver, // line 6 (breakpoint) -> line 7
+      DebugCommand.StepOver, // line 7 -> line 4 (forward)
+      DebugCommand.StepInto, // line 4 -> line 5 (right)
+      DebugCommand.StepInto, // line 5 (right) -> line 6 (must execute turtle.turn(-90.0)!)
+      DebugCommand.RunToEnd
+    )
+
+    val dbgListener = new TraceListener {
+      def onStart(): Unit = {}
+      def onMethodEnter(me: MethodEvent): Unit = {}
+      def onMethodExit(me: MethodEvent): Unit = {}
+      def onEnd(): Unit = {}
+      override def onDebugPause(snapshot: DebugSnapshot, send: DebugCommand => Unit): Unit = {
+        pauses :+= snapshot
+        send(if (cmds.nonEmpty) cmds.dequeue() else DebugCommand.RunToEnd)
+      }
+    }
+
+    val dbgTracer = new Tracing(builtins, dbgListener, new NoOpRunContext)
+    context.checking(new Expectations {
+      exactly(2).of(mockTurtle).forward(100.0)
+      exactly(2).of(mockTurtle).turn(-90.0)
+      allowing(mockTurtle).lastLine; will(returnValue(None))
+      allowing(mockTurtle).lastHop; will(returnValue(None))
+      allowing(mockTurtle).lastTurn; will(returnValue(None))
+    })
+    context.checking(new Expectations {
+      oneOf(builtins).random(1000); will(returnValue(332))
+      allowing(builtins).TSCanvas; will(returnValue(TSCanvas))
+      allowing(builtins).Tw; will(returnValue(Tw))
+    })
+
+    val prevOut = System.out
+    val outBuf = new ByteArrayOutputStream()
+    System.setOut(new PrintStream(outBuf))
+    try {
+      dbgTracer.realTrace(code)
+    }
+    finally {
+      System.setOut(prevOut)
+    }
+    val outStr = outBuf.toString
+    withClue(s"Output was:\n$outStr\n") {
+      outStr should not include ("[Exception]")
+    }
+    context.assertIsSatisfied()
+    pauses.map(_.lineNum) should be(Vector(6, 7, 4, 5, 6))
+  }
+
+  @Test
+  def debugStepIntoRecursiveAndNestedDefTracksCallStackAndLocals: Unit = {
+    val code = """def fact(n: Int): Int = {
+  if (n <= 1) 1
+  else n * fact(n - 1)
+}
+def factIter(n: Int): Int = {
+  def loop(k: Int, acc: Int): Int = {
+    if (k <= 1) acc
+    else loop(k - 1, acc * k)
+  }
+  loop(n, 1)
+}
+breakpoint("start")
+val a = fact(3)
+val b = factIter(3)
+print(a + b)
+"""
+    var pauses = Vector.empty[DebugSnapshot]
+    val cmds = scala.collection.mutable.Queue[DebugCommand](
+      DebugCommand.StepOver, // line 12 (breakpoint) -> line 13 (val a = fact(3))
+      DebugCommand.StepInto, // line 13 -> fact(3) line 2
+      DebugCommand.StepOver, // fact(3) line 2 -> line 3 (n * fact(n - 1))
+      DebugCommand.StepInto, // fact(3) line 3 -> fact(2) line 2
+      DebugCommand.StepOver, // fact(2) line 2 -> line 3
+      DebugCommand.StepInto, // fact(2) line 3 -> fact(1) line 2
+      DebugCommand.StepOut,  // exit fact(1) -> back in fact(2) line 3
+      DebugCommand.StepOut,  // exit fact(2) -> back in fact(3) line 3
+      DebugCommand.StepOut,  // exit fact(3) -> back in <script> line 13
+      DebugCommand.StepOver, // line 13 -> line 14 (val b = factIter(3))
+      DebugCommand.StepInto, // line 14 -> factIter(3) line 10 (loop(n, 1))
+      DebugCommand.StepInto, // line 10 -> nested loop(3, 1) line 7
+      DebugCommand.StepOver, // loop(3, 1) line 7 -> line 8 (loop(k - 1, acc * k))
+      DebugCommand.StepInto, // line 8 -> nested loop(2, 3) line 7
+      DebugCommand.Continue
+    )
+
+    val dbgListener = new TraceListener {
+      def onStart(): Unit = {}
+      def onMethodEnter(me: MethodEvent): Unit = {}
+      def onMethodExit(me: MethodEvent): Unit = {}
+      def onEnd(): Unit = {}
+      override def onDebugPause(snapshot: DebugSnapshot, send: DebugCommand => Unit): Unit = {
+        pauses :+= snapshot
+        send(if (cmds.nonEmpty) cmds.dequeue() else DebugCommand.RunToEnd)
+      }
+    }
+
+    val dbgTracer = new Tracing(builtins, dbgListener, new NoOpRunContext)
+    context.checking(new Expectations {
+      oneOf(builtins).random(1000); will(returnValue(333))
+      allowing(builtins).TSCanvas; will(returnValue(TSCanvas))
+      allowing(builtins).Tw; will(returnValue(Tw))
+      oneOf(builtins).print("12")
+    })
+
+    dbgTracer.realTrace(code)
+    context.assertIsSatisfied()
+
+    withClue(s"Actual pauses: ${pauses.map(p => (p.lineNum, p.callStack, p.vars.filter(_.scope == "local")))}\n") {
+      pauses.size should be(15)
+      // fact(3) -> fact(2) -> fact(1)
+      pauses(2).callStack should be(Vector("fact:2", "<script>:13"))
+      pauses(2).vars should contain(DebugVar("n", "3", "local"))
+      pauses(4).callStack should be(Vector("fact:2", "fact:3", "<script>:13"))
+      pauses(4).vars should contain(DebugVar("n", "2", "local"))
+      pauses(6).callStack should be(Vector("fact:2", "fact:3", "fact:3", "<script>:13"))
+      pauses(6).vars should contain(DebugVar("n", "1", "local"))
+      // StepOut unwinds fact(1) -> fact(2) -> fact(3) -> <script>
+      pauses(7).callStack should be(Vector("fact:3", "fact:3", "<script>:13"))
+      pauses(8).callStack should be(Vector("fact:3", "<script>:13"))
+      pauses(9).callStack should be(Vector("<script>:13"))
+      // StepInto factIter -> nested loop(3, 1) -> recursive loop(2, 3)
+      pauses(11).callStack should be(Vector("factIter:10", "<script>:14"))
+      pauses(12).callStack should be(Vector("loop:7", "factIter:10", "<script>:14"))
+      pauses(12).vars should contain(DebugVar("k", "3", "local"))
+      pauses(12).vars should contain(DebugVar("acc", "1", "local"))
+      pauses(14).callStack should be(Vector("loop:7", "loop:8", "factIter:10", "<script>:14"))
+      pauses(14).vars should contain(DebugVar("k", "2", "local"))
+      pauses(14).vars should contain(DebugVar("acc", "3", "local"))
+    }
+  }
 }

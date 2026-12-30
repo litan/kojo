@@ -17,18 +17,28 @@ package net.kogics.kojo
 package lite
 package trace
 
+import java.awt.BorderLayout
+import java.awt.Color
+import java.awt.Dimension
+import java.awt.Font
+import java.awt.GradientPaint
+import java.awt.GridLayout
+import java.awt.Insets
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
 import java.awt.geom.Point2D
-import java.awt.Color
-import java.awt.GradientPaint
+import javax.swing.BorderFactory
 import javax.swing.Box
 import javax.swing.BoxLayout
 import javax.swing.JButton
 import javax.swing.JComponent
+import javax.swing.JLabel
 import javax.swing.JPanel
 import javax.swing.JScrollPane
+import javax.swing.JTable
 import javax.swing.SwingConstants
+import javax.swing.UIManager
+import javax.swing.table.DefaultTableModel
 
 import scala.collection.mutable.ArrayBuffer
 
@@ -66,6 +76,114 @@ class TracingGUI(scriptEditor: ScriptEditor, kojoCtx: core.KojoCtx) {
   var eventHolder: JScrollPane = _
   val highlightColor = Theme.currentTheme.tracingHighlightColor
 
+  private val rootPanel = new JPanel(new BorderLayout())
+  private var activeSend: Option[DebugCommand => Unit] = None
+  private var debuggerShown = false
+
+  private def makeDebugButton(label: String, tooltip: String, cmd: DebugCommand): JButton = {
+    val btn = new JButton(label)
+    btn.setToolTipText(tooltip)
+    btn.setMargin(new Insets(2, 6, 2, 6))
+    btn.setFocusable(false)
+    btn.setEnabled(false)
+    btn.addActionListener { _ =>
+      dispatchCommand(cmd)
+    }
+    btn
+  }
+
+  private val stepOverBtn =
+    makeDebugButton("Step Over", "Execute the current line and pause on the next line", DebugCommand.StepOver)
+  private val stepIntoBtn =
+    makeDebugButton("Step Into", "Step into a function or repeat block on the current line", DebugCommand.StepInto)
+  private val stepOutBtn =
+    makeDebugButton("Step Out", "Run until returning from the current function or block", DebugCommand.StepOut)
+  private val continueBtn =
+    makeDebugButton("Continue", "Resume until the next breakpoint", DebugCommand.Continue)
+  private val runToEndBtn =
+    makeDebugButton("Run to End", "Ignore remaining breakpoints and finish tracing", DebugCommand.RunToEnd)
+  private val stopDbgBtn =
+    makeDebugButton("Stop", "Stop tracing immediately", DebugCommand.Stop)
+  private val debugButtons = Vector(stepOverBtn, stepIntoBtn, stepOutBtn, continueBtn, runToEndBtn, stopDbgBtn)
+
+  private val statusLabel = new JLabel(" ")
+  statusLabel.setFont(statusLabel.getFont.deriveFont(Font.BOLD))
+
+  private val stackLabel = new JLabel("")
+  stackLabel.setFont(stackLabel.getFont.deriveFont(math.max(10f, stackLabel.getFont.getSize2D - 1f)))
+  stackLabel.setVisible(false)
+
+  private val varsTableModel = new DefaultTableModel(Array[AnyRef]("Variable", "Value", "Scope"), 0) {
+    override def isCellEditable(row: Int, column: Int): Boolean = false
+  }
+  private val varsTable = new JTable(varsTableModel)
+  varsTable.setFillsViewportHeight(true)
+  varsTable.getTableHeader.setReorderingAllowed(false)
+  varsTable.getColumnModel.getColumn(0).setPreferredWidth(90)
+  varsTable.getColumnModel.getColumn(1).setPreferredWidth(120)
+  varsTable.getColumnModel.getColumn(2).setPreferredWidth(52)
+  varsTable.getColumnModel.getColumn(2).setMaxWidth(64)
+
+  private val varsScrollPane = new JScrollPane(varsTable)
+  varsScrollPane.getVerticalScrollBar.setUnitIncrement(16)
+  varsScrollPane.setPreferredSize(new Dimension(240, 115))
+
+  private val debugPanel: JPanel = {
+    val btnGrid = new JPanel(new GridLayout(2, 3, 4, 4))
+    debugButtons.foreach(btnGrid.add)
+
+    val infoPanel = new JPanel()
+    infoPanel.setLayout(new BoxLayout(infoPanel, BoxLayout.Y_AXIS))
+    infoPanel.setBorder(BorderFactory.createEmptyBorder(4, 2, 4, 2))
+    infoPanel.add(statusLabel)
+    infoPanel.add(stackLabel)
+
+    val headerPanel = new JPanel(new BorderLayout())
+    headerPanel.add(btnGrid, BorderLayout.NORTH)
+    headerPanel.add(infoPanel, BorderLayout.SOUTH)
+
+    val sepColor = Option(UIManager.getColor("Separator.foreground")).getOrElse(Color.GRAY)
+    val panel = new JPanel(new BorderLayout())
+    panel.setBorder(
+      BorderFactory.createCompoundBorder(
+        BorderFactory.createMatteBorder(0, 0, 1, 0, sepColor),
+        BorderFactory.createEmptyBorder(6, 6, 6, 6)
+      )
+    )
+    panel.add(headerPanel, BorderLayout.NORTH)
+    panel.add(varsScrollPane, BorderLayout.CENTER)
+    panel.setVisible(false)
+    panel
+  }
+
+  rootPanel.add(debugPanel, BorderLayout.NORTH)
+
+  private def setDebugButtonsEnabled(enabled: Boolean): Unit = {
+    debugButtons.foreach(_.setEnabled(enabled))
+  }
+
+  private def dispatchCommand(cmd: DebugCommand): Unit = {
+    val sendOpt = activeSend
+    activeSend = None
+    setDebugButtonsEnabled(false)
+    statusLabel.setText("Running...")
+    sendOpt.foreach(_(cmd))
+  }
+
+  private def hideDebuggerPanel(): Unit = {
+    activeSend = None
+    setDebugButtonsEnabled(false)
+    varsTableModel.setRowCount(0)
+    statusLabel.setText(" ")
+    stackLabel.setText("")
+    stackLabel.setVisible(false)
+    if (debugPanel.isVisible) {
+      debugPanel.setVisible(false)
+      rootPanel.revalidate()
+      rootPanel.repaint()
+    }
+  }
+
   private def clearMarkers(): Unit = {
     val hadCanvasMarkers = currMarker.isDefined || currPicsMarker.nonEmpty
     currMarker.foreach { _.erase() }
@@ -82,31 +200,111 @@ class TracingGUI(scriptEditor: ScriptEditor, kojoCtx: core.KojoCtx) {
   traceHolder.addCDockableStateListener(new CDockableStateListener {
     def visibilityChanged(dockable: CDockable): Unit = {
       if (!dockable.isVisible) {
+        activeSend.foreach { send =>
+          activeSend = None
+          send(DebugCommand.Stop)
+        }
+        hideDebuggerPanel()
         clearMarkers()
         events.removeAll()
         if (eventHolder != null) {
-          traceHolder.remove(eventHolder)
+          rootPanel.remove(eventHolder)
           eventHolder = null
         }
+        traceHolder.remove(rootPanel)
       }
     }
     def extendedModeChanged(dockable: CDockable, mode: ExtendedMode): Unit = {}
   })
 
   def reset() = Utils.runInSwingThread {
+    debuggerShown = false
+    hideDebuggerPanel()
     clearMarkers()
     events.removeAll()
 
     if (eventHolder != null) {
-      traceHolder.remove(eventHolder)
+      rootPanel.remove(eventHolder)
     }
 
     eventHolder = new JScrollPane(events)
     eventHolder.getVerticalScrollBar.setUnitIncrement(24)
     eventHolder.getHorizontalScrollBar.setUnitIncrement(24)
 
-    traceHolder.add(eventHolder)
+    rootPanel.add(eventHolder, BorderLayout.CENTER)
+    if (rootPanel.getParent == null) {
+      traceHolder.add(rootPanel)
+    }
+    rootPanel.revalidate()
+    rootPanel.repaint()
+    traceHolder.getContentPane.revalidate()
+    traceHolder.getContentPane.repaint()
     kojoCtx.makeTraceWindowVisible(traceHolder)
+  }
+
+  def onDebugPause(snapshot: DebugSnapshot, send: DebugCommand => Unit): Unit = Utils.runInSwingThread {
+    debuggerShown = true
+    activeSend = Some(send)
+
+    val statusText = snapshot.message match {
+      case Some(msg) if msg.nonEmpty => s"""Line ${snapshot.lineNum} - "$msg""""
+      case _                         => s"Line ${snapshot.lineNum}"
+    }
+    statusLabel.setText(statusText)
+    statusLabel.setToolTipText(statusText)
+
+    if (snapshot.callStack.size > 1) {
+      val stackText = snapshot.callStack.mkString(" | ")
+      stackLabel.setText(s"Stack: $stackText")
+      stackLabel.setToolTipText(stackText)
+      stackLabel.setVisible(true)
+    }
+    else {
+      stackLabel.setText("")
+      stackLabel.setToolTipText(null)
+      stackLabel.setVisible(false)
+    }
+
+    varsTableModel.setRowCount(0)
+    snapshot.vars.foreach { v =>
+      varsTableModel.addRow(Array[AnyRef](v.name, v.value, v.scope))
+    }
+
+    setDebugButtonsEnabled(true)
+    if (!debugPanel.isVisible) {
+      debugPanel.setVisible(true)
+    }
+    rootPanel.revalidate()
+    rootPanel.repaint()
+
+    if (snapshot.lineNum > 0) {
+      scriptEditor.markTraceLine(snapshot.lineNum)
+    }
+    if (eventHolder != null) {
+      Utils.runLaterInSwingThread {
+        if (eventHolder != null) {
+          val sb = eventHolder.getVerticalScrollBar
+          sb.setValue(sb.getMaximum)
+        }
+      }
+    }
+  }
+
+  def onDebugResume(): Unit = Utils.runInSwingThread {
+    activeSend = None
+    setDebugButtonsEnabled(false)
+    if (debugPanel.isVisible) {
+      statusLabel.setText("Running...")
+    }
+  }
+
+  def onEnd(): Unit = Utils.runInSwingThread {
+    val wasDebugging = debuggerShown
+    debuggerShown = false
+    hideDebuggerPanel()
+    if (wasDebugging) {
+      scriptEditor.markTraceLine(-1)
+    }
   }
 
   def addEnterEvent(me: MethodEvent): Unit = {
