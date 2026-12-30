@@ -657,4 +657,71 @@ stepAndHop()
     errors.toString should startWith(expectedHeader)
     errors.toString.indexOf(expectedHeader) should be < errors.toString.indexOf("Error[1,")
   }
+
+  @Test
+  def breakpointIsNoOpDuringTraceAndPreservesNesting: Unit = {
+    val code = """clear()
+repeat(3) {
+  forward(50)
+  breakpoint("after pass")
+}
+"""
+    context.checking(new Expectations {
+      exactly(3).of(mockTurtle).forward(50.0)
+      allowing(mockTurtle).lastLine; will(returnValue(None))
+      allowing(mockTurtle).lastHop; will(returnValue(None))
+      allowing(mockTurtle).lastTurn; will(returnValue(None))
+    })
+
+    context.checking(new Expectations {
+      oneOf(builtins).random(1000); will(returnValue(311))
+      allowing(builtins).TSCanvas; will(returnValue(TSCanvas))
+      allowing(builtins).Tw; will(returnValue(Tw))
+    })
+
+    tracer.realTrace(code)
+    context.assertIsSatisfied()
+
+    val forwards = startEvents.filter(_.methodName == "forward")
+    val breakpoints = startEvents.filter(_.methodName == "breakpoint")
+
+    forwards.size should be(3)
+    breakpoints.size should be(3)
+    forwards.map(_.level).distinct.size should be(1)
+    breakpoints.map(_.level).distinct should be(forwards.map(_.level).distinct)
+    breakpoints.foreach { bp =>
+      bp.args should be(Seq("""msg = "after pass""""))
+      bp.callerLineNum should be(4)
+    }
+  }
+
+  @Test
+  def methodEntryExceptionDoesNotCorruptTraceNesting: Unit = {
+    val code = """clear()
+repeat(3) {
+  forward(50)
+  print("boom")
+}
+"""
+    context.checking(new Expectations {
+      exactly(3).of(mockTurtle).forward(50.0)
+      allowing(mockTurtle).lastLine; will(returnValue(None))
+      allowing(mockTurtle).lastHop; will(returnValue(None))
+      allowing(mockTurtle).lastTurn; will(returnValue(None))
+    })
+
+    context.checking(new Expectations {
+      oneOf(builtins).random(1000); will(returnValue(312))
+      allowing(builtins).TSCanvas; will(returnValue(TSCanvas))
+      allowing(builtins).Tw; will(returnValue(Tw))
+      exactly(3).of(builtins).print("boom"); will(Expectations.throwException(new RuntimeException("boom")))
+    })
+
+    tracer.realTrace(code)
+    context.assertIsSatisfied()
+
+    val forwards = startEvents.filter(_.methodName == "forward")
+    forwards.size should be(3)
+    forwards.map(_.level).distinct.size should be(1)
+  }
 }

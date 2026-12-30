@@ -568,40 +568,43 @@ def main(args: Array[String]) {
     newEvt.declaringType = methodEnterEvt.method.declaringType.name
     newEvt.returnType = methodEnterEvt.method.returnTypeName
 
-    if (isTurtleCommand) {
-      runTurtleCommand(methodName, stkfrm, localArgs, newEvt)
-    }
-    else if (isCanvasCommand) {
-      runCanvasCommand(methodName, freshStkfrm, localArgs)
-    }
-    else if (isBuiltinsCommand) {
-      runBuiltinsCommand(methodName, stkfrm, localArgs)
-    }
-    else if (isPictureDraw) {
-      val caller = methodObject.uniqueID
-      currPicture = Some(pictures(caller))
-    }
-    //    else if (isPicturePackageMethod) {
-    //      runPictureMethod(methodName, methodEnterEvt.method.signature, methodObject, methodObjectType, stkfrm, localArgs)
-    //    }
-    newEvt.picture = currPicture
+    try {
+      if (isTurtleCommand) {
+        runTurtleCommand(methodName, stkfrm, localArgs, newEvt)
+      }
+      else if (isCanvasCommand) {
+        runCanvasCommand(methodName, freshStkfrm, localArgs)
+      }
+      else if (isBuiltinsCommand) {
+        runBuiltinsCommand(methodName, stkfrm, localArgs)
+      }
+      else if (isPictureDraw) {
+        val caller = methodObject.uniqueID
+        currPicture = Some(pictures(caller))
+      }
+      //    else if (isPicturePackageMethod) {
+      //      runPictureMethod(methodName, methodEnterEvt.method.signature, methodObject, methodObjectType, stkfrm, localArgs)
+      //    }
+      newEvt.picture = currPicture
 
-    if (
-      (callerSrcName == "scripteditor" &&
-        (callerLine.contains(methodName) || traceLevelEntry(methodName, callerLineNum))) ||
-      isPictureDraw
-    ) {
-      newEvt.args = methodArgs(targetToString)
-      newEvt.targetObject = targetToString(methodObject)
-      traceListener.onMethodEnter(newEvt)
-      handleOutputUiEvent(newEvt, true)
+      if (
+        (callerSrcName == "scripteditor" &&
+          (callerLine.contains(methodName) || traceLevelEntry(methodName, callerLineNum))) ||
+        isPictureDraw
+      ) {
+        newEvt.args = methodArgs(targetToString)
+        newEvt.targetObject = targetToString(methodObject)
+        traceListener.onMethodEnter(newEvt)
+        handleOutputUiEvent(newEvt, true)
+      }
+      else {
+        newEvt.args = methodArgs(localToString)
+        handleHiddenEvent(newEvt, true)
+      }
     }
-    else {
-      newEvt.args = methodArgs(localToString)
-      handleHiddenEvent(newEvt, true)
+    finally {
+      updateCurrentMethodEvent(Some(newEvt))
     }
-
-    updateCurrentMethodEvent(Some(newEvt))
   }
 
   def handleMethodExit(methodExitEvt: MethodExitEvent): Unit = {
@@ -615,36 +618,42 @@ def main(args: Array[String]) {
       catch { case e: AbsentInformationException => List[LocalVariable]() }
     val retVal = methodExitEvt.returnValue
 
-    handleMethodReturn(
-      methodName,
-      methodExitEvt.method.declaringType.name,
-      methodExitEvt.method.signature,
-      stkfrm,
-      localArgs,
-      retVal
-    )
-
     val mthdEvent = getCurrentMethodEvent
-    mthdEvent.foreach { ce =>
-      val lOffset = if (ce.sourceName == "scripteditor") lineNumOffset else 0
-      val lineNum = methodExitEvt.location.lineNumber - lOffset
-      val retValStr = localToString(retVal)
-      ce.exitLineNum = lineNum
+    try {
+      handleMethodReturn(
+        methodName,
+        methodExitEvt.method.declaringType.name,
+        methodExitEvt.method.signature,
+        stkfrm,
+        localArgs,
+        retVal
+      )
 
-      if (
-        ce.callerSourceName == "scripteditor" &&
-        (ce.callerLine.contains(methodName) || traceLevelEntry(methodName, ce.callerLineNum)) &&
-        (ce.returnType != "void" || ce.hasVisibleSubcall)
-      ) {
-        ce.returnVal = targetToString(retVal)
-        traceListener.onMethodExit(ce)
-        handleOutputUiEvent(ce, false)
+      mthdEvent.foreach { ce =>
+        val lOffset = if (ce.sourceName == "scripteditor") lineNumOffset else 0
+        val lineNum = methodExitEvt.location.lineNumber - lOffset
+        val retValStr = localToString(retVal)
+        ce.exitLineNum = lineNum
+
+        if (
+          ce.callerSourceName == "scripteditor" &&
+          (ce.callerLine.contains(methodName) || traceLevelEntry(methodName, ce.callerLineNum)) &&
+          (ce.returnType != "void" || ce.hasVisibleSubcall)
+        ) {
+          ce.returnVal = targetToString(retVal)
+          traceListener.onMethodExit(ce)
+          handleOutputUiEvent(ce, false)
+        }
+        else {
+          ce.returnVal = retValStr
+          handleHiddenEvent(ce, false)
+        }
       }
-      else {
-        ce.returnVal = retValStr
-        handleHiddenEvent(ce, false)
+    }
+    finally {
+      mthdEvent.foreach { ce =>
+        updateCurrentMethodEvent(ce.parent)
       }
-      updateCurrentMethodEvent(ce.parent)
     }
   }
 
@@ -698,9 +707,6 @@ def main(args: Array[String]) {
         kojoCtx.showScriptInOutput()
       case "hideScriptInOutput" =>
         kojoCtx.hideScriptInOutput()
-      case "breakpoint" =>
-        val obj = stkfrm.getValue(localArgs(0))
-        builtins.breakpoint(obj)
       case c @ _ =>
       //        println(s"**TODO** - Unimplemented Builtins command - $c")
     }
