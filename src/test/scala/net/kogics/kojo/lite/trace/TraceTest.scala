@@ -329,10 +329,10 @@ style
     })
 
     tracer.realTrace(code)
-    startEvents.size should be(23)
-    endEvents.size should be(4)
+    startEvents.size should be(20)
+    endEvents.size should be(1)
 
-    val style = endEvents(3)
+    val style = endEvents(0)
     style.pret should fullyMatch regex """Style\(java.awt.Color\[r=10,g=10,b=10\],10.0,java.awt.Color\[r=10,g=10,b=10\],java.awt.Font\[family=.*,name=Arial,style=plain,size=18\],true\)"""
 
     context.assertIsSatisfied()
@@ -364,8 +364,8 @@ scaleCostume(0.5)
     })
 
     tracer.realTrace(code)
-    startEvents.size should be(11)
-    endEvents.size should be(6)
+    startEvents.size should be(5)
+    endEvents.size should be(0)
 
     context.assertIsSatisfied()
   }
@@ -1688,5 +1688,46 @@ print(a + b)
       pauses(14).vars should contain(DebugVar("k", "2", "local"))
       pauses(14).vars should contain(DebugVar("acc", "3", "local"))
     }
+  }
+
+  @Test
+  def builtinConstantGettersHiddenWhileUserVarsAndQueriesShown: Unit = {
+    val code = """clear()
+setSpeed(fast)
+setPenColor(cm.indigo)
+var idx = 10
+idx += 5
+val pos = position
+forward(idx)
+"""
+    context.checking(new Expectations {
+      oneOf(mockTurtle).setAnimationDelay(10L)
+      oneOf(mockTurtle).setPenColor(new Color(75, 0, 130, 255))
+      oneOf(mockTurtle).forward(15.0)
+      allowing(mockTurtle).lastLine; will(returnValue(None))
+      allowing(mockTurtle).lastHop; will(returnValue(None))
+      allowing(mockTurtle).lastTurn; will(returnValue(None))
+    })
+    context.checking(new Expectations {
+      oneOf(builtins).random(1000); will(returnValue(334))
+      allowing(builtins).TSCanvas; will(returnValue(TSCanvas))
+      allowing(builtins).Tw; will(returnValue(Tw))
+    })
+
+    tracer.realTrace(code)
+    context.assertIsSatisfied()
+
+    val enteredNames = startEvents.map(_.methodName)
+    val exitedNames = endEvents.map(_.methodName)
+
+    enteredNames should not contain ("fast")
+    enteredNames should not contain ("cm")
+    enteredNames should not contain ("indigo")
+    exitedNames should not contain ("fast")
+    exitedNames should not contain ("cm")
+    exitedNames should not contain ("indigo")
+
+    enteredNames should contain allOf ("clear", "setSpeed", "setPenColor", "idx", "position", "forward")
+    exitedNames should contain allOf ("idx", "position")
   }
 }

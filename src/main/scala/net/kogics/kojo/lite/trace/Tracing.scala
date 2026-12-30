@@ -588,6 +588,24 @@ def main(args: Array[String]) {
       callerLineNum <= codeLines.size)
   }
 
+  private def isLibraryConstantGetter(method: com.sun.jdi.Method): Boolean = {
+    if (traceLevel > 1 || method.returnTypeName == "void" || !method.argumentTypeNames.isEmpty) {
+      return false
+    }
+    val declType = method.declaringType
+    val declName = declType.name
+    if (declName.startsWith("Wrapper")) {
+      return false
+    }
+    val isConstantHolder =
+      declName.endsWith("$") || declName.startsWith("net.kogics.kojo.lite.trace.TracingBuiltins$")
+    if (!isConstantHolder) {
+      return false
+    }
+    val rawName = method.name
+    declType.fieldByName(rawName) != null && declType.methodsByName(rawName + "_$eq").isEmpty
+  }
+
   def handleMethodEntry(methodEnterEvt: MethodEntryEvent): Boolean = {
 
     def methodArgs(value: Value => String): collection.Seq[String] = try {
@@ -693,7 +711,8 @@ def main(args: Array[String]) {
       newEvt.picture = currPicture
 
       if (
-        (callerSrcName == "scripteditor" &&
+        (!isLibraryConstantGetter(methodEnterEvt.method) &&
+          callerSrcName == "scripteditor" &&
           (callerLine.contains(methodName) || traceLevelEntry(methodName, callerLineNum))) ||
         isPictureDraw
       ) {
@@ -757,6 +776,7 @@ def main(args: Array[String]) {
         ce.exitLineNum = lineNum
 
         if (
+          ce.visible &&
           ce.callerSourceName == "scripteditor" &&
           (ce.callerLine.contains(methodName) || traceLevelEntry(methodName, ce.callerLineNum)) &&
           (ce.returnType != "void" || ce.hasVisibleSubcall)
