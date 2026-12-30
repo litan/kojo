@@ -55,6 +55,9 @@ class TracingGUI(scriptEditor: ScriptEditor, kojoCtx: core.KojoCtx) {
   @volatile var currPicsMarker = Vector[Picture]()
   @volatile var currUiElems = new ArrayBuffer[JComponent](0)
   val markingClr = new GradientPaint(0, 0, Color.black, 5, 5, Color.yellow, true)
+  val forwardColor = new Color(255, 195, 0, 180)
+  val forwardArrowFill = new Color(245, 165, 0, 235)
+  val forwardArrowBorder = new Color(80, 45, 0, 220)
   val hopColor = new Color(0, 120, 255, 115)
   val hopArrowColor = new Color(0, 80, 220, 190)
   val turnOldRayColor = new Color(90, 90, 90, 175)
@@ -155,21 +158,18 @@ class TracingGUI(scriptEditor: ScriptEditor, kojoCtx: core.KojoCtx) {
                       }
                     }
                     else {
-                      val blackLine =
-                        picture.stroke(Color.black) * picture.strokeWidth(10) -> kojoCtx.picPolyLine(run.points)
-                      val yellowLine =
-                        picture.stroke(Color.yellow) * picture.strokeWidth(4) -> kojoCtx.picPolyLine(run.points)
+                      val ribbon =
+                        picture.stroke(forwardColor) * picture.strokeWidth(12) -> kojoCtx.picPolyLine(run.points)
                       if (chevrons.isEmpty) {
-                        GPics(blackLine, yellowLine)
+                        ribbon
                       }
                       else {
-                        val blackArrows = chevrons.map { ch =>
-                          picture.stroke(Color.black) * picture.strokeWidth(7) -> kojoCtx.picPolyLine(ch.points)
+                        val arrowPics = chevrons.map { ch =>
+                          picture.fill(forwardArrowFill) * picture.stroke(forwardArrowBorder) * picture.strokeWidth(
+                            1.5
+                          ) -> kojoCtx.picPolyLine(ch.dartPoints)
                         }
-                        val yellowArrows = chevrons.map { ch =>
-                          picture.stroke(Color.yellow) * picture.strokeWidth(3) -> kojoCtx.picPolyLine(ch.points)
-                        }
-                        GPics((blackLine +: blackArrows) ++ (yellowLine +: yellowArrows))
+                        GPics(ribbon +: arrowPics)
                       }
                     }
                     picCol += marker
@@ -229,8 +229,10 @@ class TracingGUI(scriptEditor: ScriptEditor, kojoCtx: core.KojoCtx) {
                   pics += (picture.stroke(turnOldRayColor) * picture.strokeWidth(4) -> kojoCtx.picPolyLine(
                     geom.oldRay
                   ))
-                  pics += (picture.stroke(Color.black) * picture.strokeWidth(8) -> kojoCtx.picPolyLine(geom.newRay))
-                  pics += (picture.stroke(Color.yellow) * picture.strokeWidth(3.5) -> kojoCtx.picPolyLine(geom.newRay))
+                  pics += (picture.stroke(forwardColor) * picture.strokeWidth(10) -> kojoCtx.picPolyLine(geom.newRay))
+                  pics += (picture.stroke(forwardArrowFill) * picture.strokeWidth(3.5) -> kojoCtx.picPolyLine(
+                    geom.newRay
+                  ))
                   if (geom.arcPoints.nonEmpty) {
                     pics += (picture.stroke(turnArcColor) * picture.strokeWidth(3.5) -> kojoCtx.picPolyLine(
                       geom.arcPoints

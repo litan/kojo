@@ -30,6 +30,15 @@ case class TraceSegment(p1: Point2D.Double, p2: Point2D.Double, isHop: Boolean)
 case class TraceRun(points: Vector[Point2D.Double], isHop: Boolean)
 case class TraceChevron(left: Point2D.Double, tip: Point2D.Double, right: Point2D.Double) {
   def points: Vector[Point2D.Double] = Vector(left, tip, right)
+  def dartPoints: Vector[Point2D.Double] = {
+    val baseX = (left.x + right.x) * 0.5
+    val baseY = (left.y + right.y) * 0.5
+    val notch = new Point2D.Double(
+      baseX + (tip.x - baseX) * 0.25,
+      baseY + (tip.y - baseY) * 0.25
+    )
+    Vector(left, tip, right, notch, left)
+  }
 }
 case class TraceTurn(pos: Point2D.Double, oldTheta: Double, newTheta: Double, angleDeg: Double)
 case class TraceTurnGeometry(
@@ -162,7 +171,7 @@ object TraceSegment {
     val pts = run.points
     if (pts.size < 2) return Vector.empty
 
-    val (backLen, wingSpread) = if (run.isHop) (12.0, 10.0) else (11.0, 9.0)
+    val (backLen, wingSpread) = if (run.isHop) (12.0, 10.0) else (13.0, 7.5)
     val result = Vector.newBuilder[TraceChevron]
     val shortRun = new ArrayBuffer[(Point2D.Double, Point2D.Double, Double)]
     var shortRunLen = 0.0

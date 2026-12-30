@@ -478,6 +478,11 @@ stepAndHop()
     fwdChs(0).tip.y should be(65.0 +- 0.001)
     fwdChs(0).left.y should be < fwdChs(0).tip.y
     fwdChs(0).right.y should be < fwdChs(0).tip.y
+    val dart = fwdChs(0).dartPoints
+    dart.size should be(5)
+    dart.head should be(dart.last)
+    dart(3).y should be > fwdChs(0).left.y
+    dart(3).y should be < fwdChs(0).tip.y
 
     // Reverse hop south over the same line: 1 chevron at 35% pointing -y (non-overlapping)
     val hopRun = TraceRun(Vector(new Point2D.Double(0, 100), new Point2D.Double(0, 0)), isHop = true)
