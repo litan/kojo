@@ -229,7 +229,7 @@ class CodeExecutionSupport(
     })
   }
 
-  def enableRunButton(enable: Boolean): Unit = {
+  def enableRunButton(enable: Boolean): Unit = Utils.runInSwingThreadNonBatched {
     runButton.setEnabled(enable)
     runWorksheetButton.setEnabled(enable)
     traceButton.setEnabled(enable)
@@ -299,7 +299,7 @@ class CodeExecutionSupport(
   def insertCodeInline(code: String) = smartInsertCode(code, false)
   def insertCodeBlock(code: String) = smartInsertCode(code, true)
 
-  private def smartInsertCode(code: String, block: Boolean) = Utils.runInSwingThread {
+  private def smartInsertCode(code: String, block: Boolean) = Utils.runInSwingThreadNonBatched {
     def lineAt(offset: Int) = {
       val lineStart = Utilities.getRowStart(codePane, offset)
       val lineEnd = Utilities.getRowEnd(codePane, offset)
@@ -398,16 +398,20 @@ class CodeExecutionSupport(
         suppressInterpOutput = true
       }
 
-      showNormalCursor()
-      enableRunButton(false)
-      stopButton.setEnabled(true)
+      Utils.runLaterInSwingThread {
+        showNormalCursor()
+        enableRunButton(false)
+        stopButton.setEnabled(true)
+      }
       runStart()
     }
 
     def onCompileStart(): Unit = {
       resetErrInfo()
-      showNormalCursor()
-      enableRunButton(false)
+      Utils.runLaterInSwingThread {
+        showNormalCursor()
+        enableRunButton(false)
+      }
     }
 
     def onRunError(): Unit = {
@@ -423,22 +427,24 @@ class CodeExecutionSupport(
     private def onError(): Unit = {
       Utils.runLaterInSwingThread {
         statusStrip.onError()
+        // just in case this was a story
+        // bad coupling here!
+        storyTeller.storyAborted()
       }
-      // just in case this was a story
-      // bad coupling here!
-      storyTeller.storyAborted()
     }
 
     def onCompileSuccess(): Unit = {
       compileDone()
-      Utils.runInSwingThread {
+      Utils.runLaterInSwingThread {
         statusStrip.onSuccess()
       }
     }
 
     private def compileDone(): Unit = {
-      codePane.requestFocusInWindow
-      enableRunButton(true)
+      Utils.runLaterInSwingThread {
+        codePane.requestFocusInWindow
+        enableRunButton(true)
+      }
       //        Utils.schedule(0.2) {
       //          kojoCtx.scrollOutputToEnd()
       //        }
@@ -510,7 +516,7 @@ class CodeExecutionSupport(
       appendToCodePaneLine(lineNum, result.trim.replaceAll("\r?\n", " | "))
     }
 
-    private def appendToCodePaneLine(lineNum: Int, result: String) = Utils.runInSwingThread {
+    private def appendToCodePaneLine(lineNum: Int, result: String) = Utils.runInSwingThreadNonBatched {
       val insertPos = getVisibleLineEndOffset(lineNum + selectionOffset)
       val dot = codePane.getCaretPosition
       val selStart = codePane.getSelectionStart()
@@ -544,11 +550,15 @@ class CodeExecutionSupport(
       def interpreterDone = runButton.isEnabled
       override def hasPendingCommands(): Unit = {
         pendingCommands = true
-        stopButton.setEnabled(true)
+        Utils.runInSwingThreadNonBatched {
+          if (pendingCommands) stopButton.setEnabled(true)
+        }
       }
       override def pendingCommandsDone(): Unit = {
         pendingCommands = false
-        if (interpreterDone && Utils.noMonitoredThreads) stopButton.setEnabled(false)
+        Utils.runInSwingThreadNonBatched {
+          if (!pendingCommands && interpreterDone && Utils.noMonitoredThreads) stopButton.setEnabled(false)
+        }
       }
     })
   }
@@ -562,7 +572,7 @@ class CodeExecutionSupport(
   }
 
   def clrOutput(): Unit = {
-    Utils.runInSwingThread {
+    Utils.runInSwingThreadNonBatched {
       outputPane.clear()
       clearButton.setEnabled(false)
       codePane.requestFocusInWindow
@@ -576,7 +586,9 @@ class CodeExecutionSupport(
 
   def removeInputPanel(): Unit = {
     inputBeingRead = false
-    outputPane.removeInputPanel()
+    Utils.runInSwingThreadNonBatched {
+      outputPane.removeInputPanel()
+    }
   }
 
   def readInput(prompt: String): String = {
@@ -587,7 +599,7 @@ class CodeExecutionSupport(
       if (!inputBeingRead) {
         inputBeingRead = true
         val input = new FutureResult[String]
-        Utils.runInSwingThread {
+        Utils.runInSwingThreadNonBatched {
           val inputField = outputPane.createReadInputPanel(prompt)
           kojoCtx.activateOutputPane()
           Utils.schedule(0.1) {
@@ -623,13 +635,13 @@ class CodeExecutionSupport(
   def showSmartError(errText: String, line: Int, column: Int, offset: Int) =
     outputPane.showSmartError(errText, line, column, offset)
 
-  def showWaitCursor(): Unit = {
+  def showWaitCursor(): Unit = Utils.runInSwingThreadNonBatched {
     val wc = Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR)
     codePane.setCursor(wc)
     tCanvas.setCursor(wc)
   }
 
-  def showNormalCursor(): Unit = {
+  def showNormalCursor(): Unit = Utils.runInSwingThreadNonBatched {
     val nc = Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR)
     codePane.setCursor(nc)
     tCanvas.setCursor(nc)
@@ -646,11 +658,11 @@ class CodeExecutionSupport(
     }
   }
 
-  def stopInterpreter() = Utils.runInSwingThread {
+  def stopInterpreter() = Utils.runInSwingThreadNonBatched {
     codeRunner.interruptInterpreter()
   }
 
-  def stopActivity() = Utils.runInSwingThread {
+  def stopActivity() = Utils.runInSwingThreadNonBatched {
     Utils.stopMonitoredThreads()
     tCanvas.stop()
     fuguePlayer.stopMusic()
@@ -714,9 +726,11 @@ class CodeExecutionSupport(
 
     def onStart(): Unit = {
       resetErrInfo()
-      enableRunButton(false)
-      stopButton.setEnabled(true)
       traceRunning = true
+      Utils.runLaterInSwingThread {
+        enableRunButton(false)
+        stopButton.setEnabled(true)
+      }
       tracingGUI.reset()
     }
 
@@ -729,10 +743,12 @@ class CodeExecutionSupport(
     }
 
     def onEnd(): Unit = {
-      activateEditor()
-      enableRunButton(true)
-      stopButton.setEnabled(false)
       traceRunning = false
+      activateEditor()
+      Utils.runLaterInSwingThread {
+        enableRunButton(true)
+        stopButton.setEnabled(false)
+      }
     }
   }
 
@@ -764,15 +780,15 @@ class CodeExecutionSupport(
     }
   }
 
-  def runCode(): Unit = Utils.runInSwingThread {
+  def runCode(): Unit = Utils.runInSwingThreadNonBatched {
     runCode(codeToRun)
   }
 
-  def compileRunCode(): Unit = Utils.runInSwingThread {
+  def compileRunCode(): Unit = Utils.runInSwingThreadNonBatched {
     compileRunCode(codeToRun)
   }
 
-  def runWorksheet(): Unit = Utils.runInSwingThread {
+  def runWorksheet(): Unit = Utils.runInSwingThreadNonBatched {
     val code2run = codeToRun
     if (invalidCode(code2run.code)) {
       commandHistory.ensureLastEntryVisible()
@@ -784,7 +800,9 @@ class CodeExecutionSupport(
   }
 
   // code/worksheet running needs to happen on the Swing thread
-  def runCode(code: String): Unit = runCode(CodeToRun(code, None))
+  def runCode(code: String): Unit = Utils.runInSwingThreadNonBatched {
+    runCode(CodeToRun(code, None))
+  }
 
   private def runCode(code2run: CodeToRun): Unit = {
     if (invalidCode(code2run.code)) {
@@ -808,7 +826,9 @@ class CodeExecutionSupport(
     }
   }
 
-  def compileRunCode(code: String): Unit = compileRunCode(CodeToRun(code, None))
+  def compileRunCode(code: String): Unit = Utils.runInSwingThreadNonBatched {
+    compileRunCode(CodeToRun(code, None))
+  }
 
   private def compileRunCode(code2run: CodeToRun): Unit = {
     if (invalidCode(code2run.code)) {
@@ -889,7 +909,7 @@ class CodeExecutionSupport(
 
   var selectionOffset = 0
 
-  def setWorksheetScript(code: String, selection: Option[(Int, Int)]) = Utils.runInSwingThread {
+  def setWorksheetScript(code: String, selection: Option[(Int, Int)]) = Utils.runInSwingThreadNonBatched {
     val dot = codePane.getCaretPosition
     val line = codePane.getLineOfOffset(dot)
     val offsetInLine = dot - codePane.getLineStartOffset(line)
