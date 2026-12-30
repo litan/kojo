@@ -22,6 +22,8 @@ import java.awt.geom.Point2D
 import java.awt.Color
 import java.awt.Font
 import java.io.File
+import java.util.logging.Level
+import java.util.logging.Logger
 
 import scala.collection.mutable.ArrayBuffer
 import scala.collection.mutable.HashMap
@@ -69,6 +71,7 @@ import net.kogics.kojo.util.Utils
 import net.kogics.kojo.xscala.CompilerOutputHandler
 
 class Tracing(builtins: Builtins, traceListener: TraceListener, runCtx: RunContext) {
+  private val Log = Logger.getLogger(getClass.getName)
   @volatile var currThread: ThreadReference = _
   val tmpdir = "%s/kojo_%s".format(System.getProperty("java.io.tmpdir"), System.getProperty("user.name"))
   val tmpDirOnDisk = new File(tmpdir)
@@ -89,13 +92,26 @@ class Tracing(builtins: Builtins, traceListener: TraceListener, runCtx: RunConte
 
   val listener = new CompilerOutputHandler(runCtx)
 
+  private val traceCompileErrorHeader =
+    "This script cannot be traced because it either has an error\n" +
+      "or uses an operation that is not supported under tracing.\n\n"
+  @volatile private var reportedTraceErrorHeader = false
+
+  private def reportTraceErrorHeaderIfNeeded(): Unit = {
+    if (!reportedTraceErrorHeader) {
+      reportedTraceErrorHeader = true
+      runCtx.reportError(traceCompileErrorHeader)
+    }
+  }
+
   val reporter = new Reporter {
     override def info0(position: Position, msg: String, severity: Severity, force: Boolean): Unit = {
 //      severity.count += 1
       lazy val line = position.line - lineNumOffset
-      lazy val offset = position.start - offsetDelta
+      lazy val offset = position.point - offsetDelta
       severity match {
         case ERROR if position.isDefined =>
+          reportTraceErrorHeaderIfNeeded()
           listener.error(msg, line, position.column, offset, position.lineContent)
         case WARNING if position.isDefined =>
           listener.warning(msg, line, position.column)
@@ -149,6 +165,7 @@ def main(args: Array[String]) {
   }
 
   def compile(code00: String): Boolean = {
+    reportedTraceErrorHeader = false
     try {
       val (code0, inclLines, includedChars) = Utils.preProcessInclude(code00)
       includedLines = inclLines
@@ -162,6 +179,7 @@ def main(args: Array[String]) {
     }
     catch {
       case iae: IllegalArgumentException =>
+        reportTraceErrorHeaderIfNeeded()
         runCtx.reportError(s"${Utils.exceptionMessage(iae)}\n"); false
       case e: Throwable => throw e
     }
@@ -219,7 +237,6 @@ def main(args: Array[String]) {
 
   val ignoreMethods = Set("main", "_main", "<clinit>", "$init$")
   val notSupported = Set("animate", "Story", "Staging.", "Mw.")
-  val pictureKeywords = Set("Picture", "PicShape")
 
   def getThread(vm: VirtualMachine, name: String): ThreadReference =
     vm.allThreads.asScala.find(_.name == name).getOrElse(null)
@@ -232,8 +249,9 @@ def main(args: Array[String]) {
   }
 
   def realTrace(code: String): Unit = {
+    var traceStarted = false
     try {
-      traceListener.onStart()
+      runCtx.onCompileStart()
       verboseTrace = if (System.getProperty("kojo.trace.verbose") == "true") true else false
       traceLevel =
         try { System.getProperty("kojo.trace.level", "1").toInt }
@@ -247,24 +265,13 @@ def main(args: Array[String]) {
 
       val success = compile(code)
       if (!success) {
-        pictureKeywords.find { code.contains(_) } match {
-          case Some(_) =>
-            val msg = """Picture tracing is only supported for scripts that use -
-Picture, PictureT,
-picStack, picRow, picCol, rot, trans, and scale."""
-            runCtx.reportError(msg)
-          case None =>
-            val msg = """This is a Script Error under Tracing.
-You see this error because either there's a problem in your script 
-(you can use the 'Check Script' button to make sure),
-or because you're using a Kojo feature 
-that is not supported under Tracing.
-"""
-            runCtx.reportError(msg)
-        }
+        reportTraceErrorHeaderIfNeeded()
         runCtx.onCompileError()
-        throw new RuntimeException("Script Error under Tracing")
+        return
       }
+
+      traceListener.onStart()
+      traceStarted = true
 
       val vm = launchVM()
       println("Tracing started...")
@@ -359,9 +366,15 @@ that is not supported under Tracing.
     }
     catch {
       case t: Throwable =>
-        System.err.println(s"[Problem] -- ${t.getMessage}")
-        vmRunning = false
-        stop()
+        if (!traceStarted) {
+          Log.log(Level.SEVERE, "Tracing Compiler Problem", t)
+          runCtx.onInternalCompilerError()
+        }
+        else {
+          System.err.println(s"[Problem] -- ${t.getMessage}")
+          vmRunning = false
+          stop()
+        }
     }
   }
 

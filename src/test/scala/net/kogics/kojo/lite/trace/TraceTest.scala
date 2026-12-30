@@ -5,6 +5,8 @@ import java.awt.Color
 import java.awt.Font
 import java.awt.Point
 import java.awt.geom.Point2D
+import java.io.ByteArrayOutputStream
+import java.io.PrintStream
 
 import scala.Vector
 
@@ -556,5 +558,98 @@ stepAndHop()
     // Normalized shortest delta across 0/360 wraparound
     TraceTurn.normalizedDeltaDeg(math.toRadians(10.0), math.toRadians(350.0)) should be(-20.0 +- 0.001)
     TraceTurn.normalizedDeltaDeg(math.toRadians(350.0), math.toRadians(10.0)) should be(20.0 +- 0.001)
+  }
+
+  @Test
+  def compileErrorDoesNotStartTraceOrWriteToStderr: Unit = {
+    var listenerStarts = 0
+    var listenerEnds = 0
+    var compileStarts = 0
+    var compileErrors = 0
+    var internalErrors = 0
+    val errors = new StringBuilder
+    var smartErrors = Vector.empty[(String, Int, Int, Int)]
+
+    val recordingListener = new TraceListener {
+      def onStart(): Unit = { listenerStarts += 1 }
+      def onMethodEnter(me: MethodEvent): Unit = {}
+      def onMethodExit(me: MethodEvent): Unit = {}
+      def onEnd(): Unit = { listenerEnds += 1 }
+    }
+
+    val recordingRunCtx = new NoOpRunContext {
+      override def onCompileStart(): Unit = { compileStarts += 1 }
+      override def onCompileError(): Unit = { compileErrors += 1 }
+      override def onInternalCompilerError(): Unit = { internalErrors += 1 }
+      override def reportError(errMsg: String): Unit = { errors.append(errMsg) }
+      override def reportSmartError(errText: String, line: Int, column: Int, offset: Int): Unit = {
+        smartErrors :+= ((errText, line, column, offset))
+      }
+    }
+
+    val errorTracer = new Tracing(builtins, recordingListener, recordingRunCtx)
+    val code = "clear()\nnonExistentTraceOp()\n"
+
+    val prevErr = System.err
+    val errBuf = new ByteArrayOutputStream()
+    System.setErr(new PrintStream(errBuf))
+    try {
+      errorTracer.realTrace(code)
+    }
+    finally {
+      System.setErr(prevErr)
+    }
+
+    compileStarts should be(1)
+    compileErrors should be(1)
+    internalErrors should be(0)
+    listenerStarts should be(0)
+    listenerEnds should be(0)
+    errBuf.toString should be("")
+
+    val expectedHeader =
+      "This script cannot be traced because it either has an error\n" +
+        "or uses an operation that is not supported under tracing.\n\n"
+    errors.toString should startWith(expectedHeader)
+    errors.toString should include("not found: value nonExistentTraceOp")
+    errors.toString.indexOf(expectedHeader) should be < errors.toString.indexOf("Error[2,1]:")
+    smartErrors.size should be(1)
+    val (errLine, lineNum, colNum, offset) = smartErrors.head
+    errLine should be("nonExistentTraceOp()\n")
+    lineNum should be(2)
+    colNum should be(1)
+    offset should be("clear()\n".length)
+  }
+
+  @Test
+  def pictureCompileErrorReportsStandardMessageWithoutStartingTrace: Unit = {
+    var listenerStarts = 0
+    var listenerEnds = 0
+    var compileErrors = 0
+    val errors = new StringBuilder
+
+    val recordingListener = new TraceListener {
+      def onStart(): Unit = { listenerStarts += 1 }
+      def onMethodEnter(me: MethodEvent): Unit = {}
+      def onMethodExit(me: MethodEvent): Unit = {}
+      def onEnd(): Unit = { listenerEnds += 1 }
+    }
+
+    val recordingRunCtx = new NoOpRunContext {
+      override def onCompileError(): Unit = { compileErrors += 1 }
+      override def reportError(errMsg: String): Unit = { errors.append(errMsg) }
+    }
+
+    val errorTracer = new Tracing(builtins, recordingListener, recordingRunCtx)
+    errorTracer.realTrace("val p = Picture.rectangle(10, 10)\n")
+
+    compileErrors should be(1)
+    listenerStarts should be(0)
+    listenerEnds should be(0)
+    val expectedHeader =
+      "This script cannot be traced because it either has an error\n" +
+        "or uses an operation that is not supported under tracing.\n\n"
+    errors.toString should startWith(expectedHeader)
+    errors.toString.indexOf(expectedHeader) should be < errors.toString.indexOf("Error[1,")
   }
 }
