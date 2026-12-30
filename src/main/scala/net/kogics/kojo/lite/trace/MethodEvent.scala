@@ -257,6 +257,7 @@ class MethodEvent {
   @volatile var turtleHop: Option[(Point2D.Double, Point2D.Double)] = None
   @volatile var turtleTurn: Option[TraceTurn] = None
   @volatile var picture: Option[Picture] = None
+  @volatile var visible: Boolean = false
   val uiElems = new ArrayBuffer[JComponent](2)
 
   def pargs = if (args.size > 0) {
@@ -345,7 +346,7 @@ Caller Source Line: $callerLine
     def visibleSubCall(sme: Seq[MethodEvent]): Boolean = sme match {
       case Seq() => false
       case x +: xs =>
-        if (!x.uiElems.isEmpty)
+        if (x.visible)
           true
         else if (visibleSubCall(x.subcalls)) true
         else visibleSubCall(xs)

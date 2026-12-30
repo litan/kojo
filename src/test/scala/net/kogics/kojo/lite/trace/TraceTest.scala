@@ -724,4 +724,295 @@ repeat(3) {
     forwards.size should be(3)
     forwards.map(_.level).distinct.size should be(1)
   }
+
+  @Test
+  def picStackRowColTraceCleanly: Unit = {
+    val code = """val p1 = Picture { forward(20) }
+val p2 = Picture { forward(30) }
+val p3 = Picture { forward(40) }
+val stacked = picStack(p1, p2)
+val row = picRow(p1, p2)
+val col = picCol(p1, p2, p3)
+"""
+    context.checking(new Expectations {
+      oneOf(builtins).random(1000); will(returnValue(313))
+      allowing(builtins).TSCanvas; will(returnValue(TSCanvas))
+      allowing(builtins).Tw; will(returnValue(Tw))
+    })
+
+    tracer.realTrace(code)
+    context.assertIsSatisfied()
+
+    val gpics = tracer.pictures.values.collect { case g: net.kogics.kojo.picture.GPics => g }.toList
+    val hpics = tracer.pictures.values.collect { case h: net.kogics.kojo.picture.HPics => h }.toList
+    val vpics = tracer.pictures.values.collect { case v: net.kogics.kojo.picture.VPics => v }.toList
+    gpics.map(_.pics.size) should be(List(2))
+    hpics.map(_.pics.size) should be(List(2))
+    vpics.map(_.pics.size) should be(List(3))
+  }
+
+  @Test
+  def zoomOneArgAndThreeArgForwardCorrectValues: Unit = {
+    var zoom1Calls = Vector.empty[Double]
+    var zoom3Calls = Vector.empty[(Double, Double, Double)]
+    val recordingCanvas = new NoOpSCanvas {
+      override val turtle0 = mockTurtle
+      override def zoom(factor: Double): Unit = { zoom1Calls :+= factor }
+      override def zoom(factor: Double, cx: Double, cy: Double): Unit = { zoom3Calls :+= ((factor, cx, cy)) }
+    }
+    val recordingTSCanvas = new DrawingCanvasAPI(recordingCanvas)
+
+    val code = """clear()
+zoom(2.5)
+zoom(1.5, 10, 20)
+"""
+    context.checking(new Expectations {
+      oneOf(builtins).random(1000); will(returnValue(314))
+      allowing(builtins).TSCanvas; will(returnValue(recordingTSCanvas))
+      allowing(builtins).Tw; will(returnValue(Tw))
+    })
+
+    tracer.realTrace(code)
+    context.assertIsSatisfied()
+
+    zoom1Calls should be(Vector(2.5))
+    zoom3Calls should be(Vector((1.5, 10.0, 20.0)))
+  }
+
+  @Test
+  def nonColorPaintAndNullColorDoNotDisableTracing: Unit = {
+    val code = """clear()
+setFillColor(new java.awt.GradientPaint(0, 0, red, 10, 10, blue))
+setPenColor(null)
+setPenColor(new Color(10, 20, 30, 40))
+forward(50)
+"""
+    context.checking(new Expectations {
+      oneOf(mockTurtle).setPenColor(null)
+      oneOf(mockTurtle).setPenColor(new Color(10, 20, 30, 40))
+      oneOf(mockTurtle).forward(50.0)
+      allowing(mockTurtle).lastLine; will(returnValue(None))
+      allowing(mockTurtle).lastHop; will(returnValue(None))
+      allowing(mockTurtle).lastTurn; will(returnValue(None))
+    })
+
+    context.checking(new Expectations {
+      oneOf(builtins).random(1000); will(returnValue(315))
+      allowing(builtins).TSCanvas; will(returnValue(TSCanvas))
+      allowing(builtins).Tw; will(returnValue(Tw))
+    })
+
+    tracer.realTrace(code)
+    context.assertIsSatisfied()
+
+    startEvents.map(_.methodName) should contain("forward")
+  }
+
+  @Test
+  def printNonStringValuesTracesCleanly: Unit = {
+    val code = """print("hi")
+print(42)
+print(null)
+println(99)
+"""
+    context.checking(new Expectations {
+      oneOf(builtins).random(1000); will(returnValue(316))
+      allowing(builtins).TSCanvas; will(returnValue(TSCanvas))
+      allowing(builtins).Tw; will(returnValue(Tw))
+      oneOf(builtins).print("hi")
+      oneOf(builtins).print("42")
+      oneOf(builtins).print("null")
+      oneOf(builtins).print("99\n")
+    })
+
+    tracer.realTrace(code)
+    context.assertIsSatisfied()
+  }
+
+  @Test
+  def voidMethodWithVisibleSubcallEmitsExitEventWithoutGui: Unit = {
+    val code = """def step(): Unit = {
+  forward(50)
+}
+step()
+"""
+    context.checking(new Expectations {
+      oneOf(mockTurtle).forward(50.0)
+      allowing(mockTurtle).lastLine; will(returnValue(None))
+      allowing(mockTurtle).lastHop; will(returnValue(None))
+      allowing(mockTurtle).lastTurn; will(returnValue(None))
+    })
+
+    context.checking(new Expectations {
+      oneOf(builtins).random(1000); will(returnValue(317))
+      allowing(builtins).TSCanvas; will(returnValue(TSCanvas))
+      allowing(builtins).Tw; will(returnValue(Tw))
+    })
+
+    tracer.realTrace(code)
+    context.assertIsSatisfied()
+
+    endEvents.map(_.methodName) should contain("step")
+  }
+
+  @Test
+  def onEndCalledOnceAndCurrPictureResetBetweenTraces: Unit = {
+    var starts = 0
+    var ends = 0
+    val countingListener = new TraceListener {
+      def onStart(): Unit = { starts += 1 }
+      def onMethodEnter(me: MethodEvent): Unit = {}
+      def onMethodExit(me: MethodEvent): Unit = {}
+      def onEnd(): Unit = { ends += 1 }
+    }
+    val localTracer = new Tracing(builtins, countingListener, new NoOpRunContext)
+    localTracer.currPicture = Some(net.kogics.kojo.picture.Pic { _ => }(TSCanvas.tCanvas))
+
+    context.checking(new Expectations {
+      oneOf(mockTurtle).forward(50.0)
+      allowing(mockTurtle).lastLine; will(returnValue(None))
+      allowing(mockTurtle).lastHop; will(returnValue(None))
+      allowing(mockTurtle).lastTurn; will(returnValue(None))
+    })
+
+    context.checking(new Expectations {
+      oneOf(builtins).random(1000); will(returnValue(318))
+      allowing(builtins).TSCanvas; will(returnValue(TSCanvas))
+      allowing(builtins).Tw; will(returnValue(Tw))
+    })
+
+    localTracer.realTrace("clear()\nforward(50)\n")
+    context.assertIsSatisfied()
+
+    starts should be(1)
+    ends should be(1)
+    localTracer.currPicture should be(None)
+  }
+
+  @Test
+  def unsupportedPictureWrapperDrawDoesNotCrash: Unit = {
+    val headlessCanvas = new TracingBuiltins.TracingTSCanvas
+    val headlessTSCanvas = new DrawingCanvasAPI(headlessCanvas)
+    val headlessTw = new TurtleWorldAPI(headlessCanvas.turtle0)
+
+    val code = """val p = net.kogics.kojo.picture.Stroke(red)(Picture { forward(20) })
+p.draw()
+forward(50)
+"""
+    context.checking(new Expectations {
+      oneOf(builtins).random(1000); will(returnValue(319))
+      allowing(builtins).TSCanvas; will(returnValue(headlessTSCanvas))
+      allowing(builtins).Tw; will(returnValue(headlessTw))
+    })
+
+    val prevOut = System.out
+    val outBuf = new ByteArrayOutputStream()
+    System.setOut(new PrintStream(outBuf))
+    try {
+      tracer.realTrace(code)
+    }
+    finally {
+      System.setOut(prevOut)
+    }
+    context.assertIsSatisfied()
+
+    outBuf.toString should not include ("[Exception]")
+    startEvents.map(_.methodName) should contain("draw")
+    startEvents.map(_.methodName) should contain("forward")
+  }
+
+  @Test
+  def concurrentTraceIgnoredWhileActiveAndStopNotifiesOnce: Unit = {
+    val entered = new java.util.concurrent.CountDownLatch(1)
+    val release = new java.util.concurrent.CountDownLatch(1)
+    var compileStarts = 0
+    var starts = 0
+    var ends = 0
+    var localTracer: Tracing = null
+
+    val listener = new TraceListener {
+      def onStart(): Unit = {
+        starts += 1
+        entered.countDown()
+        release.await()
+      }
+      def onMethodEnter(me: MethodEvent): Unit = {
+        if (me.methodName == "forward") {
+          localTracer.stop()
+        }
+      }
+      def onMethodExit(me: MethodEvent): Unit = {}
+      def onEnd(): Unit = { ends += 1 }
+    }
+    val runCtx = new NoOpRunContext {
+      override def onCompileStart(): Unit = { compileStarts += 1 }
+    }
+    localTracer = new Tracing(builtins, listener, runCtx)
+
+    context.checking(new Expectations {
+      allowing(mockTurtle).forward(10.0)
+      allowing(mockTurtle).lastLine; will(returnValue(None))
+      allowing(mockTurtle).lastHop; will(returnValue(None))
+      allowing(mockTurtle).lastTurn; will(returnValue(None))
+    })
+
+    context.checking(new Expectations {
+      oneOf(builtins).random(1000); will(returnValue(320))
+      allowing(builtins).TSCanvas; will(returnValue(TSCanvas))
+      allowing(builtins).Tw; will(returnValue(Tw))
+    })
+
+    val t1 = new Thread(new Runnable {
+      def run(): Unit = localTracer.realTrace("clear()\nrepeat(50) { forward(10) }\n")
+    })
+    t1.start()
+    entered.await(30, java.util.concurrent.TimeUnit.SECONDS) should be(true)
+
+    // Concurrent trace call while first trace is active should be ignored immediately
+    localTracer.realTrace("clear()\nforward(10)\n")
+    compileStarts should be(1)
+    starts should be(1)
+
+    release.countDown()
+    t1.join(30000)
+
+    t1.isAlive should be(false)
+    starts should be(1)
+    ends should be(1)
+  }
+
+  @Test
+  def arc2AtFastSpeedPopulatesSubSegmentsSynchronously: Unit = {
+    val headlessCanvas = new TracingBuiltins.TracingTSCanvas
+    val headlessTSCanvas = new DrawingCanvasAPI(headlessCanvas)
+    val headlessTw = new TurtleWorldAPI(headlessCanvas.turtle0)
+
+    val code = """clear()
+setSpeed(superFast)
+arc2(50, 90)
+"""
+    context.checking(new Expectations {
+      oneOf(builtins).random(1000); will(returnValue(321))
+      allowing(builtins).TSCanvas; will(returnValue(headlessTSCanvas))
+      allowing(builtins).Tw; will(returnValue(headlessTw))
+    })
+
+    var arcSegmentsAtEnter = 0
+    val arcListener = new TraceListener {
+      def onStart(): Unit = {}
+      def onMethodEnter(me: MethodEvent): Unit = {
+        if (me.methodName == "arc2") {
+          arcSegmentsAtEnter = me.subSegments.size
+        }
+      }
+      def onMethodExit(me: MethodEvent): Unit = {}
+      def onEnd(): Unit = {}
+    }
+
+    val arcTracer = new Tracing(builtins, arcListener, new NoOpRunContext)
+    arcTracer.realTrace(code)
+    context.assertIsSatisfied()
+
+    arcSegmentsAtEnter should be > 0
+  }
 }

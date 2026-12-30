@@ -22,6 +22,7 @@ import java.awt.geom.Point2D
 import java.awt.Color
 import java.awt.Font
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.logging.Level
 import java.util.logging.Logger
 
@@ -35,7 +36,6 @@ import scala.tools.nsc.Global
 import scala.tools.nsc.Settings
 import scala.util.control.Breaks.break
 import scala.util.control.Breaks.breakable
-import scala.util.matching.Regex
 
 import com.sun.jdi.connect.LaunchingConnector
 import com.sun.jdi.event.BreakpointEvent
@@ -73,6 +73,10 @@ import net.kogics.kojo.xscala.CompilerOutputHandler
 class Tracing(builtins: Builtins, traceListener: TraceListener, runCtx: RunContext) {
   private val Log = Logger.getLogger(getClass.getName)
   @volatile var currThread: ThreadReference = _
+  @volatile private var currVm: VirtualMachine = _
+  @volatile private var stopRequested = false
+  private val traceActive = new AtomicBoolean(false)
+  private val endNotified = new AtomicBoolean(true)
   val tmpdir = "%s/kojo_%s".format(System.getProperty("java.io.tmpdir"), System.getProperty("user.name"))
   val tmpDirOnDisk = new File(tmpdir)
   if (!tmpDirOnDisk.exists()) {
@@ -156,11 +160,25 @@ def main(args: Array[String]) {
 }
 """
 
+  private def notifyEndOnce(): Unit = {
+    if (endNotified.compareAndSet(false, true)) {
+      traceListener.onEnd()
+    }
+  }
+
   def stop(): Unit = {
-    traceListener.onEnd()
-    if (vmRunning) {
+    stopRequested = true
+    notifyEndOnce()
+    val vm = currVm
+    if (vm != null) {
+      vmRunning = false
+      try { vm.exit(1) }
+      catch { case _: Throwable => }
+    }
+    else if (vmRunning && currThread != null) {
+      vmRunning = false
       try { currThread.virtualMachine.exit(1) }
-      catch { case t: Throwable => }
+      catch { case _: Throwable => }
     }
   }
 
@@ -242,15 +260,22 @@ def main(args: Array[String]) {
     vm.allThreads.asScala.find(_.name == name).getOrElse(null)
 
   def trace(code: String) = {
-    notSupported.find { code.contains(_) } match {
-      case Some(w) => println(s"Tracing is not supported for scripts that use $w")
-      case None    => Utils.runAsync { realTrace(code) }
+    if (!traceActive.get()) {
+      notSupported.find { code.contains(_) } match {
+        case Some(w) => println(s"Tracing is not supported for scripts that use $w")
+        case None    => Utils.runAsync { realTrace(code) }
+      }
     }
   }
 
   def realTrace(code: String): Unit = {
+    if (!traceActive.compareAndSet(false, true)) {
+      return
+    }
     var traceStarted = false
     try {
+      stopRequested = false
+      currVm = null
       runCtx.onCompileStart()
       verboseTrace = if (System.getProperty("kojo.trace.verbose") == "true") true else false
       traceLevel =
@@ -258,6 +283,7 @@ def main(args: Array[String]) {
         catch { case t: Throwable => 1 }
       turtles.clear()
       pictures.clear()
+      currPicture = None
       evtReqs = Vector[EventRequest]()
       currEvtVec.clear()
       hiddenEventCount = 0
@@ -270,10 +296,19 @@ def main(args: Array[String]) {
         return
       }
 
+      endNotified.set(false)
       traceListener.onStart()
       traceStarted = true
+      if (stopRequested) {
+        return
+      }
 
       val vm = launchVM()
+      currVm = vm
+      if (stopRequested) {
+        stop()
+        return
+      }
       println("Tracing started...")
       val excludes = Array(
         "java.*",
@@ -308,6 +343,7 @@ def main(args: Array[String]) {
                     handleMethodEntry(methodEnterEvt)
                   }
                   catch {
+                    case _: com.sun.jdi.VMDisconnectedException if stopRequested =>
                     case t: Throwable =>
                       println(s"[Exception] [Method Enter] ${methodEnterEvt.method.name} -- ${t.getMessage}")
                   }
@@ -320,6 +356,7 @@ def main(args: Array[String]) {
                     handleMethodExit(methodExitEvt)
                   }
                   catch {
+                    case _: com.sun.jdi.VMDisconnectedException if stopRequested =>
                     case t: Throwable =>
                       println(s"[Exception] [Method Exit] ${methodExitEvt.method.name} -- ${t.getMessage}")
                   }
@@ -342,7 +379,7 @@ def main(args: Array[String]) {
 
               case vmDcEvt: VMDisconnectEvent =>
                 vmRunning = false
-                stop()
+                currVm = null
                 println("#"); break()
 
               case vmStartEvt: VMStartEvent =>
@@ -353,7 +390,6 @@ def main(args: Array[String]) {
 
               case vmDeathEvt: VMDeathEvent =>
                 vmRunning = false
-                stop()
                 print("<")
 
               case ue @ _ =>
@@ -365,6 +401,8 @@ def main(args: Array[String]) {
       }
     }
     catch {
+      case _: com.sun.jdi.VMDisconnectedException if stopRequested =>
+        vmRunning = false
       case t: Throwable =>
         if (!traceStarted) {
           Log.log(Level.SEVERE, "Tracing Compiler Problem", t)
@@ -375,6 +413,13 @@ def main(args: Array[String]) {
           vmRunning = false
           stop()
         }
+    }
+    finally {
+      currVm = null
+      traceActive.set(false)
+      if (traceStarted) {
+        notifyEndOnce()
+      }
     }
   }
 
@@ -427,6 +472,16 @@ def main(args: Array[String]) {
     }
   }
 
+  private def withEventsDisabled[T](fn: => T): T = {
+    evtReqs.foreach(_.disable)
+    try {
+      fn
+    }
+    finally {
+      evtReqs.foreach(_.enable)
+    }
+  }
+
   def targetToString(frameVal: Value): String = {
     if (frameVal == null) {
       return "null"
@@ -440,23 +495,21 @@ def main(args: Array[String]) {
       val objRef = frameVal.asInstanceOf[ObjectReference]
       val mthd = objRef.referenceType.methodsByName("toString").asScala.find(_.argumentTypes.size == 0).get
 
-      evtReqs.foreach(_.disable)
-      try {
-        //        println(s"Invoking toString for $frameVal")
-        val rtrndValue = objRef.invokeMethod(currThread, mthd, new java.util.ArrayList, 0)
-        //        println(s"toString done: $rtrndValue")
-        rtrndValue.asInstanceOf[StringReference].value()
-      }
-      catch {
-        case inv: InvocationException =>
-          println(s"error0 in invokeMethod: ${inv.exception}")
-          frameVal.toString
-        case inv: Throwable =>
-          println(s"error in invokeMethod for $mthd: ${inv.getMessage}")
-          frameVal.toString
-      }
-      finally {
-        evtReqs.foreach(_.enable)
+      withEventsDisabled {
+        try {
+          //        println(s"Invoking toString for $frameVal")
+          val rtrndValue = objRef.invokeMethod(currThread, mthd, new java.util.ArrayList, 0)
+          //        println(s"toString done: $rtrndValue")
+          rtrndValue.asInstanceOf[StringReference].value()
+        }
+        catch {
+          case inv: InvocationException =>
+            println(s"error0 in invokeMethod: ${inv.exception}")
+            frameVal.toString
+          case inv: Throwable =>
+            println(s"error in invokeMethod for $mthd: ${inv.getMessage}")
+            frameVal.toString
+        }
       }
     }
     else {
@@ -580,7 +633,7 @@ def main(args: Array[String]) {
       }
       else if (isPictureDraw) {
         val caller = methodObject.uniqueID
-        currPicture = Some(pictures(caller))
+        currPicture = pictures.get(caller)
       }
       //    else if (isPicturePackageMethod) {
       //      runPictureMethod(methodName, methodEnterEvt.method.signature, methodObject, methodObjectType, stkfrm, localArgs)
@@ -594,6 +647,7 @@ def main(args: Array[String]) {
       ) {
         newEvt.args = methodArgs(targetToString)
         newEvt.targetObject = targetToString(methodObject)
+        newEvt.visible = true
         traceListener.onMethodEnter(newEvt)
         handleOutputUiEvent(newEvt, true)
       }
@@ -698,10 +752,11 @@ def main(args: Array[String]) {
     import builtins.kojoCtx
     name match {
       case "setBackground" =>
-        val c = colorValue(stkfrm.getValue(localArgs(0)))
-        TSCanvas.tCanvas.setCanvasBackground(c)
+        colorValueOption(stkfrm.getValue(localArgs(0))).foreach { c =>
+          TSCanvas.tCanvas.setCanvasBackground(c)
+        }
       case "print" =>
-        val toPrint = stringValue(stkfrm.getValue(localArgs(0)))
+        val toPrint = anyToString(stkfrm.getValue(localArgs(0)))
         builtins.print(toPrint)
       case "showScriptInOutput" =>
         kojoCtx.showScriptInOutput()
@@ -728,20 +783,28 @@ def main(args: Array[String]) {
       case "gridOff" =>
         TSCanvas.gridOff()
       case "zoom" =>
-        val (x, y, z) = (
-          stkfrm.getValue(localArgs(0)).toString.toDouble,
-          stkfrm.getValue(localArgs(1)).toString.toDouble,
-          stkfrm.getValue(localArgs(0)).toString.toDouble
-        )
-        TSCanvas.zoom(x, y, z)
+        if (localArgs.length == 1) {
+          val factor = stkfrm.getValue(localArgs(0)).toString.toDouble
+          TSCanvas.zoom(factor)
+        }
+        else if (localArgs.length == 3) {
+          val (factor, cx, cy) = (
+            stkfrm.getValue(localArgs(0)).toString.toDouble,
+            stkfrm.getValue(localArgs(1)).toString.toDouble,
+            stkfrm.getValue(localArgs(2)).toString.toDouble
+          )
+          TSCanvas.zoom(factor, cx, cy)
+        }
       case "setBackgroundH" =>
-        val c1 = colorValue(stkfrm.getValue(localArgs(0)))
-        val c2 = colorValue(stkfrm.getValue(localArgs(1)))
-        TSCanvas.setBackgroundH(c1, c2)
+        for {
+          c1 <- colorValueOption(stkfrm.getValue(localArgs(0)))
+          c2 <- colorValueOption(stkfrm.getValue(localArgs(1)))
+        } TSCanvas.setBackgroundH(c1, c2)
       case "setBackgroundV" =>
-        val c1 = colorValue(stkfrm.getValue(localArgs(0)))
-        val c2 = colorValue(stkfrm.getValue(localArgs(1)))
-        TSCanvas.setBackgroundV(c1, c2)
+        for {
+          c1 <- colorValueOption(stkfrm.getValue(localArgs(0)))
+          c2 <- colorValueOption(stkfrm.getValue(localArgs(1)))
+        } TSCanvas.setBackgroundV(c1, c2)
       case c @ _ =>
       //        println(s"**TODO** - Unimplemented Canvas command - $c")
     }
@@ -822,7 +885,7 @@ def main(args: Array[String]) {
         }
       }
 
-      if (turtle.animationDelay < 11) Utils.runInSwingThread {
+      if (turtle.animationDelay < 11) Utils.runInSwingThreadAndWait {
         makeArc()
       }
       else {
@@ -871,8 +934,8 @@ def main(args: Array[String]) {
       case "nextCostume" =>
         turtle.nextCostume()
       case "setCostumes" =>
-        var arg0 = stkfrm.getValue(localArgs(0)).asInstanceOf[ObjectReference]
-        if (arg0.toString.contains("Vector")) {
+        val arg0 = stkfrm.getValue(localArgs(0)).asInstanceOf[ObjectReference]
+        if (arg0 != null && arg0.toString.contains("Vector")) {
           var costumes = Vector[String]()
           val head = arg0.referenceType.methodsByName("head").get(0)
           val tail = arg0.referenceType.methodsByName("tail").get(0)
@@ -880,30 +943,32 @@ def main(args: Array[String]) {
           var done = false
 
           while (!done) {
-            evtReqs.foreach(_.disable)
-            try {
-              val headValue =
-                arg.invokeMethod(currThread, head, new java.util.ArrayList, ObjectReference.INVOKE_SINGLE_THREADED)
-              val tailValue =
-                arg.invokeMethod(currThread, tail, new java.util.ArrayList, ObjectReference.INVOKE_SINGLE_THREADED)
-              val costume = headValue.asInstanceOf[StringReference].value
-              arg = tailValue.asInstanceOf[ObjectReference]
-              costumes = costumes :+ costume
+            withEventsDisabled {
+              try {
+                val headValue =
+                  arg.invokeMethod(currThread, head, new java.util.ArrayList, ObjectReference.INVOKE_SINGLE_THREADED)
+                val tailValue =
+                  arg.invokeMethod(currThread, tail, new java.util.ArrayList, ObjectReference.INVOKE_SINGLE_THREADED)
+                val costume = headValue.asInstanceOf[StringReference].value
+                arg = tailValue.asInstanceOf[ObjectReference]
+                costumes = costumes :+ costume
+              }
+              catch {
+                case inv: InvocationException =>
+                  done = true
+                  turtle.setCostumes(costumes)
+              }
             }
-            catch {
-              case inv: InvocationException =>
-                done = true
-                turtle.setCostumes(costumes)
-            }
-            evtReqs.foreach(_.enable)
           }
         }
       case "setPenColor" =>
-        val color = colorValue(stkfrm.getValue(localArgs(0)))
-        turtle.setPenColor(color)
+        val arg = stkfrm.getValue(localArgs(0))
+        if (arg == null) turtle.setPenColor(null)
+        else colorValueOption(arg).foreach(turtle.setPenColor)
       case "setFillColor" =>
-        val color = colorValue(stkfrm.getValue(localArgs(0)))
-        turtle.setFillColor(color)
+        val arg = stkfrm.getValue(localArgs(0))
+        if (arg == null) turtle.setFillColor(null)
+        else colorValueOption(arg).foreach(turtle.setFillColor)
       case "setAnimationDelay" =>
         val step = stkfrm.getValue(localArgs(0)).toString.toLong
         turtle.setAnimationDelay(step)
@@ -957,17 +1022,17 @@ def main(args: Array[String]) {
   }
 
   def targetList(list: ObjectReference): List[ObjectReference] = {
-    val listFields = list.referenceType.fields
-    val hdf = listFields.asScala.filter { _.name.endsWith("head") }(0)
-    val tlf = listFields.asScala.filter { _.name.endsWith("tl") }(0)
+    if (list == null || list.referenceType.name == "scala.collection.immutable.Nil$") {
+      return Nil
+    }
+    val listFields = list.referenceType.fields.asScala
+    val hdf = listFields.find(_.name.endsWith("head")).get
+    val tlf = listFields.find(f => f.name.endsWith("next") || f.name.endsWith("tl")).get
     val lpics = new ArrayBuffer[ObjectReference]
-    var hd = list.getValue(hdf).asInstanceOf[ObjectReference]
-    lpics += hd
-    var tl = list.getValue(tlf).asInstanceOf[ObjectReference]
-    while (tl.referenceType.name != "scala.collection.immutable.Nil$") {
-      hd = tl.getValue(hdf).asInstanceOf[ObjectReference]
-      lpics += hd
-      tl = tl.getValue(tlf).asInstanceOf[ObjectReference]
+    var curr = list
+    while (curr != null && curr.referenceType.name != "scala.collection.immutable.Nil$") {
+      lpics += curr.getValue(hdf).asInstanceOf[ObjectReference]
+      curr = curr.getValue(tlf).asInstanceOf[ObjectReference]
     }
     lpics.toList
   }
@@ -1005,41 +1070,50 @@ def main(args: Array[String]) {
             if (localArgs.length == 2) {
               val factor = stkfrm.getValue(localArgs(0)).toString.toDouble
               val pic = stkfrm.getValue(localArgs(1)).asInstanceOf[ObjectReference].uniqueID
-              val newPic = picture.Scale(factor)(pictures(pic))
-              pictures(caller) = newPic
+              pictures.get(pic).foreach { p =>
+                pictures(caller) = picture.Scale(factor)(p)
+              }
             }
           case "net.kogics.kojo.picture.Rot" =>
             if (localArgs.length == 2) {
               val angle = stkfrm.getValue(localArgs(0)).toString.toDouble
               val pic = stkfrm.getValue(localArgs(1)).asInstanceOf[ObjectReference].uniqueID
-              val newPic = picture.Rot(angle)(pictures(pic))
-              pictures(caller) = newPic
+              pictures.get(pic).foreach { p =>
+                pictures(caller) = picture.Rot(angle)(p)
+              }
             }
           case "net.kogics.kojo.picture.Trans" =>
             if (localArgs.length == 3) {
               val x = stkfrm.getValue(localArgs(0)).toString.toDouble
               val y = stkfrm.getValue(localArgs(1)).toString.toDouble
               val pic = stkfrm.getValue(localArgs(2)).asInstanceOf[ObjectReference].uniqueID
-              val newPic = picture.Trans(x, y)(pictures(pic))
-              pictures(caller) = newPic
+              pictures.get(pic).foreach { p =>
+                pictures(caller) = picture.Trans(x, y)(p)
+              }
             }
           case "net.kogics.kojo.picture.GPics" =>
             val pics = stkfrm.getValue(localArgs(0)).asInstanceOf[ObjectReference]
             val picVals = targetList(pics)
-            val newPic = picture.GPics(picVals.map { pr => pictures(pr.uniqueID) })
-            pictures(caller) = newPic
+            val resolved = picVals.flatMap(pr => pictures.get(pr.uniqueID))
+            if (resolved.size == picVals.size && resolved.nonEmpty) {
+              pictures(caller) = picture.GPics(resolved)
+            }
 
           case "net.kogics.kojo.picture.HPics" =>
             val pics = stkfrm.getValue(localArgs(0)).asInstanceOf[ObjectReference]
             val picVals = targetList(pics)
-            val newPic = picture.HPics(picVals.map { pr => pictures(pr.uniqueID) })
-            pictures(caller) = newPic
+            val resolved = picVals.flatMap(pr => pictures.get(pr.uniqueID))
+            if (resolved.size == picVals.size && resolved.nonEmpty) {
+              pictures(caller) = picture.HPics(resolved)
+            }
 
           case "net.kogics.kojo.picture.VPics" =>
             val pics = stkfrm.getValue(localArgs(0)).asInstanceOf[ObjectReference]
             val picVals = targetList(pics)
-            val newPic = picture.VPics(picVals.map { pr => pictures(pr.uniqueID) })
-            pictures(caller) = newPic
+            val resolved = picVals.flatMap(pr => pictures.get(pr.uniqueID))
+            if (resolved.size == picVals.size && resolved.nonEmpty) {
+              pictures(caller) = picture.VPics(resolved)
+            }
 
           case _ =>
         }
@@ -1066,43 +1140,58 @@ def main(args: Array[String]) {
   }
 
   def fontValue(arg: Value): Font = {
+    if (arg == null) {
+      return null
+    }
     val fontVal = arg.asInstanceOf[ObjectReference]
 
-    evtReqs.foreach(_.disable)
-    val nameMthd = fontVal.referenceType.methodsByName("getFontName").get(0)
-    val nameValue =
-      fontVal.invokeMethod(currThread, nameMthd, new java.util.ArrayList, ObjectReference.INVOKE_SINGLE_THREADED)
-    val name = nameValue.asInstanceOf[StringReference].value
+    withEventsDisabled {
+      val nameMthd = fontVal.referenceType.methodsByName("getFontName").get(0)
+      val nameValue =
+        fontVal.invokeMethod(currThread, nameMthd, new java.util.ArrayList, ObjectReference.INVOKE_SINGLE_THREADED)
+      val name = nameValue.asInstanceOf[StringReference].value
 
-    val styleMthd = fontVal.referenceType.methodsByName("getStyle").get(0)
-    val styleValue =
-      fontVal.invokeMethod(currThread, styleMthd, new java.util.ArrayList, ObjectReference.INVOKE_SINGLE_THREADED)
-    val style = styleValue.asInstanceOf[IntegerValue].value
+      val styleMthd = fontVal.referenceType.methodsByName("getStyle").get(0)
+      val styleValue =
+        fontVal.invokeMethod(currThread, styleMthd, new java.util.ArrayList, ObjectReference.INVOKE_SINGLE_THREADED)
+      val style = styleValue.asInstanceOf[IntegerValue].value
 
-    val sizeMthd = fontVal.referenceType.methodsByName("getSize").get(0)
-    val sizeValue =
-      fontVal.invokeMethod(currThread, sizeMthd, new java.util.ArrayList, ObjectReference.INVOKE_SINGLE_THREADED)
-    val size = sizeValue.asInstanceOf[IntegerValue].value
-    evtReqs.foreach(_.enable)
+      val sizeMthd = fontVal.referenceType.methodsByName("getSize").get(0)
+      val sizeValue =
+        fontVal.invokeMethod(currThread, sizeMthd, new java.util.ArrayList, ObjectReference.INVOKE_SINGLE_THREADED)
+      val size = sizeValue.asInstanceOf[IntegerValue].value
 
-    new Font(name, style, size)
+      new Font(name, style, size)
+    }
   }
 
-  def colorValue(arg: Value): Color = {
+  def colorValueOption(arg: Value): Option[Color] = {
+    if (arg == null || !arg.isInstanceOf[ObjectReference]) {
+      return None
+    }
     val colorVal = arg.asInstanceOf[ObjectReference]
-    val str = targetToString(colorVal)
-    val pattern = new Regex("\\d{1,3}")
-    var rgb = Vector[Int]()
-    pattern.findAllIn(str).foreach(c => rgb = rgb :+ c.toInt)
+    val refType = colorVal.referenceType
+    def noArgMethod(name: String) = refType.methodsByName(name).asScala.find(_.argumentTypeNames.isEmpty)
+    for {
+      redMthd <- noArgMethod("getRed")
+      greenMthd <- noArgMethod("getGreen")
+      blueMthd <- noArgMethod("getBlue")
+      alphaMthd <- noArgMethod("getAlpha")
+    } yield withEventsDisabled {
+      def invokeInt(mthd: com.sun.jdi.Method): Int =
+        colorVal
+          .invokeMethod(currThread, mthd, new java.util.ArrayList, ObjectReference.INVOKE_SINGLE_THREADED)
+          .asInstanceOf[IntegerValue]
+          .value
+      new Color(invokeInt(redMthd), invokeInt(greenMthd), invokeInt(blueMthd), invokeInt(alphaMthd))
+    }
+  }
 
-    evtReqs.foreach(_.disable)
-    val alphaMthd = colorVal.referenceType.methodsByName("getAlpha").get(0)
-    val alphaValue =
-      colorVal.invokeMethod(currThread, alphaMthd, new java.util.ArrayList, ObjectReference.INVOKE_SINGLE_THREADED)
-    val alpha = alphaValue.asInstanceOf[IntegerValue].value
-    evtReqs.foreach(_.enable)
+  def colorValue(arg: Value): Color = colorValueOption(arg).orNull
 
-    new Color(rgb(0), rgb(1), rgb(2), alpha)
+  def anyToString(arg: Value): String = arg match {
+    case sr: StringReference => sr.value
+    case other               => targetToString(other)
   }
 
   def stringValue(arg: Value): String = {

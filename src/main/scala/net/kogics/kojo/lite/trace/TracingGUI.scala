@@ -66,9 +66,23 @@ class TracingGUI(scriptEditor: ScriptEditor, kojoCtx: core.KojoCtx) {
   var eventHolder: JScrollPane = _
   val highlightColor = Theme.currentTheme.tracingHighlightColor
 
+  private def clearMarkers(): Unit = {
+    val hadCanvasMarkers = currMarker.isDefined || currPicsMarker.nonEmpty
+    currMarker.foreach { _.erase() }
+    currMarker = None
+    currPicsMarker.foreach { p => p.setPenColor(Color.red); p.setPenThickness(2) }
+    currPicsMarker = Vector.empty
+    currUiElems.foreach { _.setBackground(Theme.currentTheme.tracingBg) }
+    currUiElems = new ArrayBuffer[JComponent](0)
+    if (hadCanvasMarkers) {
+      kojoCtx.repaintCanvas()
+    }
+  }
+
   traceHolder.addCDockableStateListener(new CDockableStateListener {
     def visibilityChanged(dockable: CDockable): Unit = {
       if (!dockable.isVisible) {
+        clearMarkers()
         events.removeAll()
         if (eventHolder != null) {
           traceHolder.remove(eventHolder)
@@ -80,6 +94,7 @@ class TracingGUI(scriptEditor: ScriptEditor, kojoCtx: core.KojoCtx) {
   })
 
   def reset() = Utils.runInSwingThread {
+    clearMarkers()
     events.removeAll()
 
     if (eventHolder != null) {
@@ -87,6 +102,8 @@ class TracingGUI(scriptEditor: ScriptEditor, kojoCtx: core.KojoCtx) {
     }
 
     eventHolder = new JScrollPane(events)
+    eventHolder.getVerticalScrollBar.setUnitIncrement(24)
+    eventHolder.getHorizontalScrollBar.setUnitIncrement(24)
 
     traceHolder.add(eventHolder)
     kojoCtx.makeTraceWindowVisible(traceHolder)
