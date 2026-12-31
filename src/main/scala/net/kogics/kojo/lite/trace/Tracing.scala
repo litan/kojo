@@ -138,10 +138,7 @@ import turtle0.{ clear => _, _ }
 net.kogics.kojo.lite.i18n.LangInit()
 net.kogics.kojo.lite.i18n.LangInit.initPhase2(builtins)
 val _sq = 1 to 5 // speed things up for Scala 2.10.3
-object UserCode {
-  def entry() {
-    // noop
-  }
+class UserCode {
 """
 
   val prefix = "%s%s\n".format(prefix0, Utils.initCode(TwMode).getOrElse(""))
@@ -154,7 +151,7 @@ object UserCode {
 }
     
 def _main() {
-    UserCode.entry()
+    new UserCode
 }
 def main(args: Array[String]) {
   _main()
@@ -185,18 +182,23 @@ def main(args: Array[String]) {
     }
   }
 
+  private def compileExpanded(code0: String, inclLines: Int, includedChars: Int): Boolean = {
+    reportedTraceErrorHeader = false
+    includedLines = inclLines
+    offsetDelta = prefix.length + includedChars
+    val code = codeTemplate.format(prefix, code0)
+    val codeFile = new BatchSourceFile("scripteditor", code)
+    val run = new compiler.Run
+    reporter.reset()
+    run.compileSources(List(codeFile))
+    !reporter.hasErrors
+  }
+
   def compile(code00: String): Boolean = {
     reportedTraceErrorHeader = false
     try {
       val (code0, inclLines, includedChars) = Utils.preProcessInclude(code00)
-      includedLines = inclLines
-      offsetDelta = prefix.length + includedChars
-      val code = codeTemplate.format(prefix, code0)
-      val codeFile = new BatchSourceFile("scripteditor", code)
-      val run = new compiler.Run
-      reporter.reset()
-      run.compileSources(List(codeFile))
-      !reporter.hasErrors
+      compileExpanded(code0, inclLines, includedChars)
     }
     catch {
       case iae: IllegalArgumentException =>
@@ -257,17 +259,99 @@ def main(args: Array[String]) {
   }
 
   val ignoreMethods = Set("main", "_main", "<clinit>", "$init$")
-  val notSupported = Set("animate", "Story", "Staging.", "Mw.")
+  val notSupported = Vector("animate", "Story", "Staging.", "Mw.", "runInBackground")
+  private lazy val execPragmaRegex = {
+    val keywords = Vector("exec", Utils.execPragma).distinct.map(java.util.regex.Pattern.quote).mkString("|")
+    (s"""(?m)^[ \\t]*//[ \\t]*#($keywords)(?:\\s|$$)""").r
+  }
+
+  private def stripComments(code: String): String = {
+    val sb = new StringBuilder(code.length)
+    var i = 0
+    val len = code.length
+    while (i < len) {
+      val c = code.charAt(i)
+      if (c == '"' && i + 2 < len && code.charAt(i + 1) == '"' && code.charAt(i + 2) == '"') {
+        sb.append("\"\"\"")
+        i += 3
+        var closed = false
+        while (i < len && !closed) {
+          if (code.charAt(i) == '"' && i + 2 < len && code.charAt(i + 1) == '"' && code.charAt(i + 2) == '"') {
+            sb.append("\"\"\"")
+            i += 3
+            closed = true
+          }
+          else {
+            sb.append(code.charAt(i))
+            i += 1
+          }
+        }
+      }
+      else if (c == '"') {
+        sb.append(c)
+        i += 1
+        var closed = false
+        while (i < len && !closed) {
+          val ch = code.charAt(i)
+          sb.append(ch)
+          i += 1
+          if (ch == '\\' && i < len) {
+            sb.append(code.charAt(i))
+            i += 1
+          }
+          else if (ch == '"' || ch == '\n') {
+            closed = true
+          }
+        }
+      }
+      else if (c == '/' && i + 1 < len && code.charAt(i + 1) == '/') {
+        i += 2
+        while (i < len && code.charAt(i) != '\n') {
+          i += 1
+        }
+      }
+      else if (c == '/' && i + 1 < len && code.charAt(i + 1) == '*') {
+        i += 2
+        var depth = 1
+        while (i < len && depth > 0) {
+          if (code.charAt(i) == '/' && i + 1 < len && code.charAt(i + 1) == '*') {
+            depth += 1
+            i += 2
+          }
+          else if (code.charAt(i) == '*' && i + 1 < len && code.charAt(i + 1) == '/') {
+            depth -= 1
+            i += 2
+          }
+          else {
+            if (code.charAt(i) == '\n') sb.append('\n')
+            i += 1
+          }
+        }
+      }
+      else {
+        sb.append(c)
+        i += 1
+      }
+    }
+    sb.toString
+  }
+
+  private def findUnsupported(code: String): Option[String] = {
+    execPragmaRegex
+      .findFirstMatchIn(code)
+      .map(m => s"#${m.group(1)}")
+      .orElse {
+        val codeWithoutComments = stripComments(code)
+        notSupported.find(codeWithoutComments.contains)
+      }
+  }
 
   def getThread(vm: VirtualMachine, name: String): ThreadReference =
     vm.allThreads.asScala.find(_.name == name).getOrElse(null)
 
   def trace(code: String) = {
     if (!traceActive.get()) {
-      notSupported.find { code.contains(_) } match {
-        case Some(w) => println(s"Tracing is not supported for scripts that use $w")
-        case None    => Utils.runAsync { realTrace(code) }
-      }
+      Utils.runAsync { realTrace(code) }
     }
   }
 
@@ -293,7 +377,28 @@ def main(args: Array[String]) {
       hiddenEventCount = 0
       codeLines = code.linesIterator.toVector
 
-      val success = compile(code)
+      reportedTraceErrorHeader = false
+      val (code0, inclLines, includedChars) =
+        try {
+          Utils.preProcessInclude(code)
+        }
+        catch {
+          case iae: IllegalArgumentException =>
+            reportTraceErrorHeaderIfNeeded()
+            runCtx.reportError(s"${Utils.exceptionMessage(iae)}\n")
+            runCtx.onCompileError()
+            return
+        }
+
+      findUnsupported(code0) match {
+        case Some(w) =>
+          runCtx.reportError(s"Tracing is not supported for scripts that use $w\n")
+          runCtx.onCompileError()
+          return
+        case None =>
+      }
+
+      val success = compileExpanded(code0, inclLines, includedChars)
       if (!success) {
         reportTraceErrorHeaderIfNeeded()
         runCtx.onCompileError()

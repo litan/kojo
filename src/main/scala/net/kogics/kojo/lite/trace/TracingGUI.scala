@@ -36,6 +36,7 @@ import javax.swing.JLabel
 import javax.swing.JPanel
 import javax.swing.JScrollPane
 import javax.swing.JTable
+import javax.swing.ScrollPaneConstants
 import javax.swing.SwingConstants
 import javax.swing.UIManager
 import javax.swing.table.DefaultTableModel
@@ -111,7 +112,6 @@ class TracingGUI(scriptEditor: ScriptEditor, kojoCtx: core.KojoCtx) {
 
   private val stackLabel = new JLabel("")
   stackLabel.setFont(stackLabel.getFont.deriveFont(math.max(10f, stackLabel.getFont.getSize2D - 1f)))
-  stackLabel.setVisible(false)
 
   private val varsTableModel = new DefaultTableModel(Array[AnyRef]("Variable", "Value", "Scope"), 0) {
     override def isCellEditable(row: Int, column: Int): Boolean = false
@@ -128,15 +128,60 @@ class TracingGUI(scriptEditor: ScriptEditor, kojoCtx: core.KojoCtx) {
   varsScrollPane.getVerticalScrollBar.setUnitIncrement(16)
   varsScrollPane.setPreferredSize(new Dimension(240, 115))
 
+  private val stackScrollPane: JScrollPane = new JScrollPane(
+    stackLabel,
+    ScrollPaneConstants.VERTICAL_SCROLLBAR_NEVER,
+    ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED
+  ) {
+    private var lastHsbVisible = false
+
+    override def getPreferredSize: Dimension = {
+      val ins = getInsets
+      val labelH = stackLabel.getPreferredSize.height
+      val containerW =
+        if (getWidth > 0) getWidth
+        else if (getParent != null && getParent.getWidth > 0) getParent.getWidth
+        else varsScrollPane.getPreferredSize.width
+      val availW = containerW - ins.left - ins.right
+      val hsb = getHorizontalScrollBar
+      val needsHsb =
+        if (hsb == null) false
+        else if (availW > 0) stackLabel.getPreferredSize.width > availW
+        else hsb.isVisible
+      val sbH = if (needsHsb) hsb.getPreferredSize.height else 0
+      new Dimension(0, labelH + sbH + ins.top + ins.bottom + 2)
+    }
+
+    override def getMinimumSize: Dimension = new Dimension(0, getPreferredSize.height)
+
+    override def doLayout(): Unit = {
+      super.doLayout()
+      val hsbVisible = getHorizontalScrollBar != null && getHorizontalScrollBar.isVisible
+      if (hsbVisible != lastHsbVisible) {
+        lastHsbVisible = hsbVisible
+        Utils.runLaterInSwingThread {
+          if (getParent != null) {
+            getParent.revalidate()
+          }
+        }
+      }
+    }
+  }
+  stackScrollPane.setBorder(BorderFactory.createEmptyBorder())
+  stackScrollPane.setViewportBorder(null)
+  stackScrollPane.setOpaque(false)
+  stackScrollPane.getViewport.setOpaque(false)
+  stackScrollPane.getHorizontalScrollBar.setUnitIncrement(16)
+  stackScrollPane.setVisible(false)
+
   private val debugPanel: JPanel = {
     val btnGrid = new JPanel(new GridLayout(2, 3, 4, 4))
     debugButtons.foreach(btnGrid.add)
 
-    val infoPanel = new JPanel()
-    infoPanel.setLayout(new BoxLayout(infoPanel, BoxLayout.Y_AXIS))
+    val infoPanel = new JPanel(new BorderLayout(0, 2))
     infoPanel.setBorder(BorderFactory.createEmptyBorder(4, 2, 4, 2))
-    infoPanel.add(statusLabel)
-    infoPanel.add(stackLabel)
+    infoPanel.add(statusLabel, BorderLayout.NORTH)
+    infoPanel.add(stackScrollPane, BorderLayout.SOUTH)
 
     val headerPanel = new JPanel(new BorderLayout())
     headerPanel.add(btnGrid, BorderLayout.NORTH)
@@ -176,7 +221,8 @@ class TracingGUI(scriptEditor: ScriptEditor, kojoCtx: core.KojoCtx) {
     varsTableModel.setRowCount(0)
     statusLabel.setText(" ")
     stackLabel.setText("")
-    stackLabel.setVisible(false)
+    stackLabel.setToolTipText(null)
+    stackScrollPane.setVisible(false)
     if (debugPanel.isVisible) {
       debugPanel.setVisible(false)
       rootPanel.revalidate()
@@ -257,12 +303,13 @@ class TracingGUI(scriptEditor: ScriptEditor, kojoCtx: core.KojoCtx) {
       val stackText = snapshot.callStack.mkString(" | ")
       stackLabel.setText(s"Stack: $stackText")
       stackLabel.setToolTipText(stackText)
-      stackLabel.setVisible(true)
+      stackScrollPane.setVisible(true)
+      stackScrollPane.getHorizontalScrollBar.setValue(0)
     }
     else {
       stackLabel.setText("")
       stackLabel.setToolTipText(null)
-      stackLabel.setVisible(false)
+      stackScrollPane.setVisible(false)
     }
 
     varsTableModel.setRowCount(0)

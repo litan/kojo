@@ -72,7 +72,7 @@ class TraceDebugger(tracing: Tracing, traceListener: TraceListener) {
   private val TrailingIndexPattern = """^([^$]+)\$\d+$""".r
   private val ExactIgnoredNames = Set("this", "$outer", "MODULE$", "serialVersionUID", "_sq", "builtins")
   private val IgnoredPrefixes = Vector("bitmap$", "evidence$", "eta$", "$anon", "$this", "arg$")
-  private val SyntheticScriptMethods = Set("entry", "$init$")
+  private val SyntheticScriptMethods = Set("$init$")
 
   def reset(): Unit = {
     commandQueue.clear()
@@ -483,7 +483,7 @@ class TraceDebugger(tracing: Tracing, traceListener: TraceListener) {
     val declName = loc.declaringType.name
     val mName = loc.method.name
     val label =
-      if (declName == "Wrapper$UserCode$" && (mName == "<clinit>" || mName == "<init>")) "<script>"
+      if (declName == "Wrapper$UserCode" && mName == "<init>") "<script>"
       else if (mName.contains("$anonfun")) "<block>"
       else tracing.desugar(mName, declName)
     s"$label:$ln"
@@ -557,7 +557,7 @@ class TraceDebugger(tracing: Tracing, traceListener: TraceListener) {
 
   private def extractUserCodeFields(thread: ThreadReference, frames: Vector[StackFrame]): Vector[(String, Value)] = {
     val userCodeTypeOpt =
-      try { thread.virtualMachine.classesByName("Wrapper$UserCode$").asScala.headOption }
+      try { thread.virtualMachine.classesByName("Wrapper$UserCode").asScala.headOption }
       catch { case _: Throwable => None }
 
     userCodeTypeOpt match {
@@ -581,22 +581,13 @@ class TraceDebugger(tracing: Tracing, traceListener: TraceListener) {
           }
 
           if (instanceFields.nonEmpty) {
-            val userCodeObjOpt: Option[ObjectReference] = {
-              val fromFrames = frames.iterator
+            val userCodeObjOpt: Option[ObjectReference] =
+              frames.iterator
                 .flatMap { f =>
                   try { Option(f.thisObject) }
                   catch { case _: Throwable => None }
                 }
-                .find(_.referenceType.name == "Wrapper$UserCode$")
-              fromFrames.orElse {
-                Option(rt.fieldByName("MODULE$")).flatMap { mf =>
-                  rt.getValue(mf) match {
-                    case obj: ObjectReference => Some(obj)
-                    case _                    => None
-                  }
-                }
-              }
-            }
+                .find(_.referenceType.name == "Wrapper$UserCode")
             userCodeObjOpt.foreach { userCodeObj =>
               val instVals = userCodeObj.getValues(instanceFields.asJava)
               instanceFields.foreach { f =>

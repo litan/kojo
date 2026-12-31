@@ -1730,4 +1730,127 @@ forward(idx)
     enteredNames should contain allOf ("clear", "setSpeed", "setPenColor", "idx", "position", "forward")
     exitedNames should contain allOf ("idx", "position")
   }
+
+  @Test
+  def helperThreadAccessingTopLevelVarDoesNotDeadlockUserCodeInit: Unit = {
+    val code = """import scala.concurrent.{Await, Promise}
+import scala.concurrent.duration._
+@volatile var stepLen = 42
+val p = Promise[Int]()
+val t = new Thread(new Runnable {
+  def run(): Unit = {
+    p.trySuccess(stepLen)
+  }
+})
+t.start()
+val d = Await.result(p.future, 3.seconds)
+clear()
+forward(d)
+"""
+    context.checking(new Expectations {
+      oneOf(mockTurtle).forward(42.0)
+      allowing(mockTurtle).lastLine; will(returnValue(None))
+      allowing(mockTurtle).lastHop; will(returnValue(None))
+      allowing(mockTurtle).lastTurn; will(returnValue(None))
+    })
+    context.checking(new Expectations {
+      oneOf(builtins).random(1000); will(returnValue(335))
+      allowing(builtins).TSCanvas; will(returnValue(TSCanvas))
+      allowing(builtins).Tw; will(returnValue(Tw))
+    })
+
+    tracer.realTrace(code)
+    context.assertIsSatisfied()
+  }
+
+  @Test
+  def unsupportedFeaturesRejectedBeforeCompileIncludingFromIncludedFiles: Unit = {
+    def runAndCapture(code: String): (Int, Int, Int, String) = {
+      var listenerStarts = 0
+      var listenerEnds = 0
+      var compileErrors = 0
+      val errors = new StringBuilder
+
+      val recordingListener = new TraceListener {
+        def onStart(): Unit = { listenerStarts += 1 }
+        def onMethodEnter(me: MethodEvent): Unit = {}
+        def onMethodExit(me: MethodEvent): Unit = {}
+        def onEnd(): Unit = { listenerEnds += 1 }
+      }
+      val recordingRunCtx = new NoOpRunContext {
+        override def onCompileError(): Unit = { compileErrors += 1 }
+        override def reportError(errMsg: String): Unit = { errors.append(errMsg) }
+      }
+
+      val localTracer = new Tracing(builtins, recordingListener, recordingRunCtx)
+      localTracer.realTrace(code)
+      (listenerStarts, listenerEnds, compileErrors, errors.toString)
+    }
+
+    val (s1, e1, c1, err1) = runAndCapture("runInBackground {\n  forward(50)\n}\n")
+    s1 should be(0)
+    e1 should be(0)
+    c1 should be(1)
+    err1 should be("Tracing is not supported for scripts that use runInBackground\n")
+
+    val (s2, e2, c2, err2) = runAndCapture("// #exec template /picgaming\nclear()\n")
+    s2 should be(0)
+    e2 should be(0)
+    c2 should be(1)
+    err2 should be("Tracing is not supported for scripts that use #exec\n")
+
+    val (s3, e3, c3, err3) = runAndCapture("// #exec\nclear()\n")
+    s3 should be(0)
+    e3 should be(0)
+    c3 should be(1)
+    err3 should be("Tracing is not supported for scripts that use #exec\n")
+
+    val tmpInclude = java.nio.file.Files.createTempFile("kojo-trace-include-", ".kojo")
+    try {
+      java.nio.file.Files.write(
+        tmpInclude,
+        "def helper() = runInBackground { forward(10) }\n".getBytes(java.nio.charset.StandardCharsets.UTF_8)
+      )
+      val (s4, e4, c4, err4) = runAndCapture(s"// #include ${tmpInclude.toAbsolutePath}\nclear()\n")
+      s4 should be(0)
+      e4 should be(0)
+      c4 should be(1)
+      err4 should be("Tracing is not supported for scripts that use runInBackground\n")
+    }
+    finally {
+      java.nio.file.Files.deleteIfExists(tmpInclude)
+    }
+  }
+
+  @Test
+  def commentMentioningRunInBackgroundAndIncludePathWithStoryAreStillTraceable: Unit = {
+    val tmpDir = java.nio.file.Files.createTempDirectory("kojo-Story-dir-")
+    val tmpInclude = tmpDir.resolve("helper.kojo")
+    try {
+      java.nio.file.Files.write(tmpInclude, "val dist = 35\n".getBytes(java.nio.charset.StandardCharsets.UTF_8))
+      val code = s"""// #include ${tmpInclude.toAbsolutePath}
+// This comment mentions runInBackground and animate, which should be ignored
+clear()
+forward(dist)
+"""
+      context.checking(new Expectations {
+        oneOf(mockTurtle).forward(35.0)
+        allowing(mockTurtle).lastLine; will(returnValue(None))
+        allowing(mockTurtle).lastHop; will(returnValue(None))
+        allowing(mockTurtle).lastTurn; will(returnValue(None))
+      })
+      context.checking(new Expectations {
+        oneOf(builtins).random(1000); will(returnValue(336))
+        allowing(builtins).TSCanvas; will(returnValue(TSCanvas))
+        allowing(builtins).Tw; will(returnValue(Tw))
+      })
+
+      tracer.realTrace(code)
+      context.assertIsSatisfied()
+    }
+    finally {
+      java.nio.file.Files.deleteIfExists(tmpInclude)
+      java.nio.file.Files.deleteIfExists(tmpDir)
+    }
+  }
 }
